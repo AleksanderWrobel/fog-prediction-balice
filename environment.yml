@@ -19,3 +19,7 @@ dependencies:
   - numpy>=2.0       # obliczenia na liczbach (np.mean itd.)
   - matplotlib>=3.9  # wykresy
   - openpyxl>=3.1    # czytanie plików Excel (.xlsx) z GIOŚ – potrzebne tylko w import_GIOS_to_sql.py
+  - lightgbm>=4.5
+  - xgboost>=2.0
+  - scikit-learn>=1.5
+  - ipykernel        # uruchamianie notatników Jupyter (.ipynb) w VS Code
