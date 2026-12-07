@@ -10,7 +10,11 @@ from data_scripts.data_import_from_sql import data_import
 df = data_import()
 
 
-cechy = ["MC", "GG", "WID", "POGB", "TEMP", "TPTR", "WLGW", "FWR", "KRWR", "NOG", "CLCM", "HPOD", "PPPM", "WO6G", "DEFICYT", "DT_3H", "NIEBO_NIEWIDOCZNE", "PM10"]
+cechy = ["MC", "GG", "WID", "POGB", "TEMP", "TPTR", "WLGW", "FWR", "KRWR", "NOG", "CLCM", "HPOD", "PPPM", "WO6G",
+         "DEFICYT", "DT_3H", "DT_1H", "D_DEFICYT_2H", "DWID_1H", "DWID_3H",        # cechy wyliczane w bazie (schema.sql)
+         "NIEBO_NIEWIDOCZNE", "D_NOG_1H", "D_HPOD_1H",                             # cechy wyliczane w data_import()
+         "PM10"]
+# 24 cechy × 9 chwil z okna 48 h = 216 kolumn w X
 
 # Training data, to będą zestawy wyglądające tak: [dane (na 0h (aktualną godzinę), 1 h, 2h, 3h, 4h, 6h, 12h, 24h, 48h)]
 
@@ -56,7 +60,7 @@ def training_data(prediction_hour):
                 result = [1 if wid<=3 else 0 for wid in WID]
                 Y_data.append(result)
 
-            # X -> o kształcie (liczba próbek, 162), czyli wiersz = dane rzędami, kolumna = nazwa cech,
+            # X -> o kształcie (liczba próbek, 216), czyli wiersz = dane rzędami, kolumna = nazwa cech,
             # Y -> o kształcie (liczba próbek), czyli same wyniki, co jest przewidziane w przyszłości.
             # W takiej formie dane przyjmują LightGBM, XGBoost i scikit-learn: model.fit(X, y). 
 
@@ -110,7 +114,7 @@ def validation_data(prediction_hour):
                 result = [1 if wid<=3 else 0 for wid in WID]
                 Y_data.append(result)
 
-            # X -> o kształcie (liczba próbek, 162), czyli wiersz = dane rzędami, kolumna = nazwa cech,
+            # X -> o kształcie (liczba próbek, 216), czyli wiersz = dane rzędami, kolumna = nazwa cech,
             # Y -> o kształcie (liczba próbek), czyli same wyniki, co jest przewidziane w przyszłości.
             # W takiej formie dane przyjmują LightGBM, XGBoost i scikit-learn: model.fit(X, y). 
 
@@ -162,7 +166,7 @@ def test_data(prediction_hour):
                 result = [1 if wid<=3 else 0 for wid in WID]
                 Y_data.append(result)
 
-            # X -> o kształcie (liczba próbek, 162), czyli wiersz = dane rzędami, kolumna = nazwa cech,
+            # X -> o kształcie (liczba próbek, 216), czyli wiersz = dane rzędami, kolumna = nazwa cech,
             # Y -> o kształcie (liczba próbek), czyli same wyniki, co jest przewidziane w przyszłości.
             # W takiej formie dane przyjmują LightGBM, XGBoost i scikit-learn: model.fit(X, y). 
 

@@ -30,9 +30,9 @@ W bazie są dwie tabele, po jednej na każde źródło, i widok, który je łąc
 |---|---|---|
 | tabela `IMGW` | obserwacje SYNOP z Balic (WID, TEMP, TPTR, wiatr, chmury, …), co 1 h od 2001 r. | `data_scripts/import_IMGW_to_sql.py` |
 | tabela `GIOS_PM10` | godzinowe PM10 z dwóch stacji w Krakowie (Al. Krasińskiego, ul. Bulwarowa) i ich średnia, 2003–2025, czas w UTC | `data_scripts/import_GIOS_to_sql.py` |
-| widok `IMGW_cechy` | wszystkie godziny IMGW od 2001 r. + cechy wyliczane (`DEFICYT`, `DT_3H`) + kolumna `PM10` z GIOŚ | `data_scripts/schema.sql` |
+| widok `IMGW_cechy` | wszystkie godziny IMGW od 2001 r. + cechy wyliczane (`DEFICYT`, `DT_3H`, `DT_1H`, `D_DEFICYT_2H`, `DWID_1H`, `DWID_3H`) + kolumna `PM10` z GIOŚ | `data_scripts/schema.sql` |
 
-Funkcja `data_import()` czyta widok `IMGW_cechy` i zwraca tabelę z 20 kolumnami (19 z IMGW i cech wyliczanych + `PM10`). Opis każdej kolumny jest na początku `data_scripts/data_import_from_sql.py` i w instrukcji do analizy danych.
+Funkcja `data_import()` czyta widok `IMGW_cechy`, czyści dane, dolicza trzy cechy (`NIEBO_NIEWIDOCZNE`, `D_NOG_1H`, `D_HPOD_1H`) i zwraca tabelę z 26 kolumnami (25 z IMGW i cech wyliczanych + `PM10`). Opis każdej kolumny jest na początku `data_scripts/data_import_from_sql.py` i w instrukcji do analizy danych.
 
 > ⚠️ **Zasada dla członków projektu: nie zmieniamy `baza.db`.**
 > - Z bazy **tylko czytamy** – przez funkcję `data_import()`. Otwiera ona bazę w trybie tylko do odczytu, więc nic w niej nie zmienia.
@@ -205,7 +205,7 @@ Na początek skupiamy się na **najważniejszych parametrach z IMGW**. Pierwsze 
 
 Dopiero w przyszłości można myśleć o rozbudowie modeli o kolejne parametry: pozostałe pola z tabeli 5.1 (np. tendencja ciśnienia, rodzaj opadu, temperatura minimalna przy gruncie, stan gruntu, pokrywa śnieżna) i dane METAR (etap 2).
 
-**PM10 z GIOŚ (5.2) jest już w bazie** – `data_import()` zwraca je jako kolumnę 20 (`PM10`). Zgodnie z planem z rozdziału 1 dokładamy ją jako osobny eksperyment: porównujemy modele bez PM10 i z PM10.
+**PM10 z GIOŚ (5.2) jest już w bazie** – `data_import()` zwraca je jako kolumnę 26 (`PM10`). Zgodnie z planem z rozdziału 1 dokładamy ją jako osobny eksperyment: porównujemy modele bez PM10 i z PM10.
 
 ### 5.1 Stacja Kraków-Balice (IMGW SYNOP 12566 + METAR EPKK)
 
@@ -256,6 +256,27 @@ https://danepubliczne.imgw.pl/data/dane_pomiarowo_obserwacyjne/dane_meteorologic
 | 27 | Flagi braków danych | ★ | Informacja dla modelu, że wartość była uzupełniana, plus kontrola jakości. |
 
 Cechy wyliczane powstają z parametrów zestawu startowego, więc nie wymagają pobierania dodatkowych danych.
+
+#### Cechy wyliczane, które już są w danych
+
+`data_import()` zwraca je jako kolumny 17–25. Wszystkie trafiają też do modeli (lista `cechy` w `prediction/data_for_training/data_for_training.py`: 24 cechy × 9 chwil okna = 216 kolumn w `X`).
+
+| Kolumna | Co to jest | Gdzie liczona | Znaczenie dla mgły |
+|---|---|---|---|
+| `DEFICYT` | T − Td [°C] | widok `IMGW_cechy` (`schema.sql`) | parametr 21: ile brakuje do nasycenia |
+| `DT_3H`, `DT_1H` | zmiana temperatury za 3 h i 1 h [°C] | widok `IMGW_cechy` | parametr 22: tempo wychładzania |
+| `D_DEFICYT_2H` | zmiana deficytu punktu rosy za 2 h [°C] | widok `IMGW_cechy` | parametr 22: czy powietrze zbliża się do nasycenia (ujemna = tak) |
+| `DWID_1H`, `DWID_3H` | zmiana kodu widzialności za 1 h i 3 h | widok `IMGW_cechy` | parametr 22: spadek widzialności (zamglenie gęstnieje) często poprzedza mgłę |
+| `NIEBO_NIEWIDOCZNE` | flaga 0/1: niebo niewidoczne (`NOG` = 9) | `data_import()` | zwykle oznacza, że mgła już jest |
+| `D_NOG_1H` | zmiana zachmurzenia ogólnego za 1 h [oktanty] | `data_import()` | przejaśnienie (ujemna) uruchamia wychładzanie radiacyjne |
+| `D_HPOD_1H` | zmiana kodu podstawy chmur za 1 h | `data_import()` | obniżanie się stratusa (ujemna) – osobny mechanizm powstawania mgły |
+
+> **Uwagi:**
+> - Wszystkie zmiany to „wartość teraz − wartość *n* godzin wcześniej”, liczone o *n* wierszy wstecz. Od 2001 r. nie brakuje żadnej godziny, więc *n* wierszy = *n* godzin. Pierwsze 1–3 godziny 2001 r. mają brak (NaN).
+> - **Dlaczego zmiany, skoro model i tak dostaje wartości z kilku godzin okna:** drzewo decyzyjne pyta o jedną cechę naraz, więc samo nie odejmie `WID` z *t* i z *t−1*. Gotowa różnica pozwala zapytać „czy widzialność spada?” jednym podziałem.
+> - `D_NOG_1H` i `D_HPOD_1H` są liczone w `data_import()`, a nie w bazie, bo muszą powstać **po** poprawkach `NOG` 9 → 8 i brak `HPOD` → 0. Na surowych danych przejście 8 → 9 (mgła zasłoniła niebo) dałoby +1 oktant, a brak `HPOD` dałby pustą różnicę dokładnie w godzinach z mgłą.
+> - `DWID_*` i `D_HPOD_1H` to różnice **kodów**, a nie metrów – kody oznaczają przedziały o różnej szerokości.
+> - Pozostałe cechy z tabeli wyżej (parametry 23–26) i trendy `TPTR`, `WLGW`, `PPPM` nie są jeszcze policzone.
 
 > **Do rozważenia:** typ cyrkulacji atmosferycznej według kalendarza Niedźwiedzia. Według pracy Skrzyńskiej (2019) mgła w Balicach najczęściej występuje w sytuacjach bezadwekcyjnych: w centrum wyżu i klinie antycyklonalnym. To gotowa, fizycznie uzasadniona cecha synoptyczna.
 
