@@ -37,12 +37,24 @@ CREATE TABLE IF NOT EXISTS GIOS_PM10(
 -- Widok można bezpiecznie usuwać i tworzyć od nowa (DROP + CREATE), bo nic w nim nie jest zapisane.
 -- Dzięki temu zmiana definicji widoku zadziała od razu, bez usuwania baza.db.
 -- LEFT JOIN: bierzemy WSZYSTKIE godziny IMGW; gdy GIOŚ nie ma danej godziny (np. 2001–2002), PM10 = NULL.
+--
+-- Zmiany w czasie (DT_*, D_*, DWID_*) = wartość teraz − wartość n godzin wcześniej.
+-- LAG(x, n) OVER czas bierze x z wiersza o n pozycji wcześniejszego, w kolejności zdefiniowanej
+-- w oknie "czas" (WINDOW na końcu widoku). Od 2001 r. nie brakuje żadnej godziny, więc n wierszy = n godzin.
+-- Pierwsze godziny 2001 r. mają NULL, bo nie ma wcześniejszych danych.
+-- Zmian NOG i HPOD NIE liczymy tutaj, tylko w data_import() – dopiero tam NOG = 9 i brak HPOD
+-- są poprawione, a różnica liczona na surowych kodach byłaby fizycznie bez sensu.
 DROP VIEW IF EXISTS IMGW_cechy;
 CREATE VIEW IMGW_cechy AS
 SELECT I.*,
-       ROUND(I.TEMP - I.TPTR, 1) AS DEFICYT,   --Deficyt punktu rosy T − Td [°C]
-       ROUND(I.TEMP - LAG(I.TEMP, 3) OVER (ORDER BY I.ROK, I.MC, I.DZ, I.GG), 1) AS DT_3H,   --Zmiana temperatury za 3 h [°C]
+       ROUND(I.TEMP - I.TPTR, 1) AS DEFICYT,                                     --Deficyt punktu rosy T − Td [°C]
+       ROUND(I.TEMP - LAG(I.TEMP, 3) OVER czas, 1) AS DT_3H,                     --Zmiana temperatury za 3 h [°C]
+       ROUND(I.TEMP - LAG(I.TEMP, 1) OVER czas, 1) AS DT_1H,                     --Zmiana temperatury za 1 h [°C]
+       ROUND((I.TEMP - I.TPTR) - LAG(I.TEMP - I.TPTR, 2) OVER czas, 1) AS D_DEFICYT_2H,   --Zmiana deficytu punktu rosy za 2 h [°C]
+       I.WID - LAG(I.WID, 1) OVER czas AS DWID_1H,                               --Zmiana kodu widzialności za 1 h
+       I.WID - LAG(I.WID, 3) OVER czas AS DWID_3H,                               --Zmiana kodu widzialności za 3 h
        G.PM10   --Stężenie PM10 [µg/m³] z GIOŚ (średnia Krasińskiego i Bulwarowej)
 FROM IMGW AS I
 LEFT JOIN GIOS_PM10 AS G USING (ROK, MC, DZ, GG)
-WHERE I.ROK >= 2001;   --LAG cofa się o wiersze, nie o godziny; przed 2001 dane są co 3 h
+WHERE I.ROK >= 2001   --LAG cofa się o wiersze, nie o godziny; przed 2001 dane są co 3 h
+WINDOW czas AS (ORDER BY I.ROK, I.MC, I.DZ, I.GG);

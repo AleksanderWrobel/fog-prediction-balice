@@ -57,14 +57,14 @@ df = data_import()
 # =====================================================================================
 #  2. CO JEST W TABELI df
 # =====================================================================================
-# Tabela ma 20 kolumn, w każdej jest inna zmienna. Poniżej podsumowanie (przygotowane przez Claude),
+# Tabela ma 26 kolumn, w każdej jest inna zmienna. Poniżej podsumowanie (przygotowane przez Claude),
 # co znajduje się w poszczególnych kolumnach i jak to rozumieć:
 #
-# Funkcja data_import() zwraca tabelę df z 20 kolumnami, lata 2001–2025, co 1 h:
+# Funkcja data_import() zwraca tabelę df z 26 kolumnami, lata 2001–2025, co 1 h:
 #   - kolumny 1–16 pochodzą z plików CSV IMGW (tabela IMGW w bazie, schema.sql),
-#   - kolumny 17–18 wylicza baza (widok IMGW_cechy w schema.sql),
-#   - kolumnę 19 dodaje funkcja data_import() podczas czyszczenia danych,
-#   - kolumna 20 (PM10) pochodzi z GIOŚ (tabela GIOS_PM10, dołączana w widoku IMGW_cechy).
+#   - kolumny 17–22 wylicza baza (widok IMGW_cechy w schema.sql),
+#   - kolumny 23–25 dodaje funkcja data_import() podczas czyszczenia danych,
+#   - kolumna 26 (PM10) pochodzi z GIOŚ (tabela GIOS_PM10, dołączana w widoku IMGW_cechy).
 #
 # Nr kolumny = numer kolumny w plikach s_t_566_*.csv liczony OD 0, tak jak indeks w pandas
 #              (df.iloc[:, nr]). W Excelu kolumna ma numer o 1 większy (A = 1).
@@ -96,12 +96,18 @@ df = data_import()
 #  ----+---------------------------------------+--------------------+-----------------------------
 #  17. | Deficyt punktu rosy                   | DEFICYT            | widok IMGW_cechy (schema.sql)
 #  18. | Zmiana temperatury za 3 h             | DT_3H              | widok IMGW_cechy (schema.sql)
-#  19. | Niebo niewidoczne (flaga 0/1)         | NIEBO_NIEWIDOCZNE  | funkcja data_import()
+#  19. | Zmiana temperatury za 1 h             | DT_1H              | widok IMGW_cechy (schema.sql)
+#  20. | Zmiana deficytu punktu rosy za 2 h    | D_DEFICYT_2H       | widok IMGW_cechy (schema.sql)
+#  21. | Zmiana kodu widzialności za 1 h       | DWID_1H            | widok IMGW_cechy (schema.sql)
+#  22. | Zmiana kodu widzialności za 3 h       | DWID_3H            | widok IMGW_cechy (schema.sql)
+#  23. | Niebo niewidoczne (flaga 0/1)         | NIEBO_NIEWIDOCZNE  | funkcja data_import()
+#  24. | Zmiana zachmurzenia ogólnego za 1 h   | D_NOG_1H           | funkcja data_import()
+#  25. | Zmiana kodu podstawy chmur za 1 h     | D_HPOD_1H          | funkcja data_import()
 #
 #  KOLUMNY Z GIOŚ (inne źródło niż IMGW, osobna tabela w bazie)
 #  Lp. | Parametr                              | Skrót | Skąd się bierze
 #  ----+---------------------------------------+-------+------------------------------------------------
-#  20. | Stężenie pyłu PM10                    | PM10  | tabela GIOS_PM10 (import_GIOS_to_sql.py),
+#  26. | Stężenie pyłu PM10                    | PM10  | tabela GIOS_PM10 (import_GIOS_to_sql.py),
 #      |                                       |       | dołączana w widoku IMGW_cechy (schema.sql)
 #
 #  Z pierwotnej listy usunięto TG05 (temperatura gruntu), USLN (usłonecznienie) i ROSW (rosa) –
@@ -218,14 +224,51 @@ df = data_import()
 #       UWAGA: SQL cofa się o 3 WIERSZE, a nie o 3 godziny – to to samo tylko dlatego, że od 2001 r.
 #       nie brakuje żadnej godziny. Pierwsze 3 godziny 2001 r. mają brak (NaN), bo nie ma danych sprzed nich.
 #
-#  19.  NIEBO_NIEWIDOCZNE – FLAGA [0/1]
+#  ZMIANY W CZASIE (kolumny 19–22 i 24–25) – wspólne zasady
+#       Każda z nich = wartość TERAZ − wartość n godzin WCZEŚNIEJ (n jest w nazwie: _1H, _2H, _3H).
+#       Dają modelowi TENDENCJĘ: drzewo decyzyjne zadaje pytania o jedną cechę naraz, więc samo nie
+#       odejmie np. WID z t i z t−1 – gotowa różnica pozwala zapytać "czy widzialność spada?" jednym podziałem.
+#       Tak jak przy DT_3H: liczone o n WIERSZY wstecz (od 2001 r. = n godzin), pierwsze n godzin 2001 r. = NaN.
+#       W sezonie IX–III średnie zmiany są ~0, ale w godzinie tuż przed powstaniem mgły średnio:
+#       DT_1H ≈ −0,3 °C, DT_3H ≈ −1,1 °C, D_DEFICYT_2H ≈ −0,2 °C, DWID_1H ≈ −0,3, DWID_3H ≈ −0,6, D_HPOD_1H ≈ −0,4.
+#
+#  19.  DT_1H – ZMIANA TEMPERATURY ZA 1 GODZINĘ [°C]
+#       Liczona w bazie (widok IMGW_cechy) jako TEMP teraz − TEMP godzinę wcześniej. Zakres: -11,9 … 9,0.
+#       Tempo wychładzania w ostatniej godzinie – uzupełnia DT_3H o szybsze zmiany.
+#
+#  20.  D_DEFICYT_2H – ZMIANA DEFICYTU PUNKTU ROSY ZA 2 GODZINY [°C]
+#       Liczona w bazie jako (TEMP − TPTR) teraz − (TEMP − TPTR) 2 godziny wcześniej. Zakres: -18,1 … 14,6.
+#           ujemna = powietrze ZBLIŻA SIĘ do nasycenia (np. wieczorne wychładzanie) – sygnał przed mgłą,
+#           dodatnia = powietrze się osusza (np. po wschodzie Słońca – mgła się rozprasza).
+#
+#  21.  DWID_1H – ZMIANA KODU WIDZIALNOŚCI ZA 1 GODZINĘ [różnica kodów]
+#  22.  DWID_3H – ZMIANA KODU WIDZIALNOŚCI ZA 3 GODZINY [różnica kodów]
+#       Liczone w bazie jako WID teraz − WID 1 (3) godziny wcześniej. Zakres: -6 … 6 (1 h), -7 … 7 (3 h).
+#           ujemna = widzialność spada (np. zamglenie gęstnieje – często zapowiedź mgły),
+#           dodatnia = widzialność rośnie (mgła się rozprasza).
+#       To różnica KODÓW, nie metrów: kody oznaczają przedziały o różnej szerokości (patrz kolumna 5),
+#       więc "−1" może znaczyć spadek o 500 m albo o 10 km. Do pokazania kierunku zmian to wystarcza.
+#
+#  23.  NIEBO_NIEWIDOCZNE – FLAGA [0/1]
 #       Dodawana w funkcji data_import() (nie ma jej w bazie).
 #           1 = obserwator nie widzi nieba (w danych źródłowych NOG = 9 i brak HPOD), zwykle przez mgłę,
 #           0 = niebo widoczne.
 #       Przechowuje informację, która ginie po zamianie NOG 9 -> 8 i HPOD brak -> 0.
 #       To NIE jest etykieta mgły: obejmuje tylko ok. 28% godzin z mgłą (przy płytkiej mgle niebo często widać).
 #
-#  20.  PM10 – STĘŻENIE PYŁU ZAWIESZONEGO PM10 [µg/m³]
+#  24.  D_NOG_1H – ZMIANA ZACHMURZENIA OGÓLNEGO ZA 1 GODZINĘ [oktanty]
+#       Liczona w data_import() jako NOG teraz − NOG godzinę wcześniej, PO zamianie NOG 9 -> 8. Zakres: -8 … 8.
+#           ujemna = przejaśnia się (np. wieczorem – start silnego wychładzania i mgły radiacyjnej),
+#           dodatnia = chmur przybywa (chmury hamują wychładzanie).
+#       Dlaczego nie w bazie: w surowych danych przejście 8 -> 9 (mgła zasłoniła niebo) dałoby +1 oktant.
+#
+#  25.  D_HPOD_1H – ZMIANA KODU PODSTAWY CHMUR ZA 1 GODZINĘ [różnica kodów]
+#       Liczona w data_import() jako HPOD teraz − HPOD godzinę wcześniej, PO zamianie braku HPOD na 0.
+#       Zakres: -9 … 9. Ujemna = podstawa chmur się obniża (opadający stratus może dać mgłę).
+#       Dlaczego nie w bazie: w surowych danych HPOD jest pusty (NULL) właśnie przy mgle, więc różnica też
+#       byłaby pusta w najważniejszych godzinach. Jak w kolumnach 21–22: to różnica kodów, nie metrów.
+#
+#  26.  PM10 – STĘŻENIE PYŁU ZAWIESZONEGO PM10 [µg/m³]
 #       Masa cząstek o średnicy do 10 µm w 1 m³ powietrza. Źródło: GIOŚ, nie IMGW.
 #       Wartość = średnia z dwóch krakowskich stacji: Al. Krasińskiego (centrum, przy ruchliwej ulicy)
 #       i ul. Bulwarowej (Nowa Huta) – z tych, które w danej godzinie mają pomiar.
@@ -249,7 +292,9 @@ df = data_import()
 #  - KRWR: 0 = cisza, 999 = wiatr zmienny – nie wolno liczyć z tych wartości zwykłej średniej kierunku.
 #  - POGB to KOD, a nie liczba – średnia z POGB nie ma sensu.
 #  - CLCM: wartość 9 = niebo niewidoczne (nie jest zamieniana na 8, w odróżnieniu od NOG).
-#  - DT_3H ma 3 braki (NaN) na samym początku 2001 r. – to normalne.
+#  - Zmiany w czasie (DT_1H, DT_3H, D_DEFICYT_2H, DWID_1H, DWID_3H, D_NOG_1H, D_HPOD_1H) mają 1–3 braki (NaN)
+#    na samym początku 2001 r. – to normalne, nie ma wcześniejszych danych do odjęcia.
+#  - DWID_1H, DWID_3H i D_HPOD_1H to różnice KODÓW, a nie metrów – "−1" nie oznacza zawsze tej samej odległości.
 #  - PM10 ma braki (NaN) w całym 2001 i 2002 r. (GIOŚ ma wtedy tylko średnie dobowe) i w ok. 1,5% godzin
 #    2003–2025. Przy liczeniu np. średniej pandas sam pomija NaN; przy porównaniach lat pamiętaj o 2001–2002.
 #  - PM10 pochodzi z Krakowa (Al. Krasińskiego + ul. Bulwarowa), a nie z lotniska – to wskaźnik
