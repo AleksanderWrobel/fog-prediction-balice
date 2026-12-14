@@ -57,12 +57,15 @@ CREATE TABLE IF NOT EXISTS GIOS_PM10(
 DROP VIEW IF EXISTS IMGW_cechy;
 CREATE VIEW IMGW_cechy AS
 WITH
+
 -- KROK 1: obserwacje IMGW + PM10 i wielkości pomocnicze liczone z jednego wiersza.
 dane AS (
     SELECT I.*, G.PM10,
            ROW_NUMBER() OVER (ORDER BY I.ROK, I.MC, I.DZ, I.GG) AS NR,     --numer godziny, do liczenia "ile godzin temu"
            I.WID <= 3 AS JEST_MGLA,                                         --1 = mgła (widzialność < 1000 m)
            I.POGB BETWEEN 50 AND 99 AS JEST_OPAD,                           --1 = opad w chwili obserwacji
+           ROUND(I.TEMP - I.TPTR, 1) <= 1 AS JEST_WILGOTNO,                 --1 = powietrze bliskie nasycenia (deficyt <= 1 °C)
+           I.NOG <= 2 AND I.FWR <= 2 AS JEST_CHLODZENIE,                    --1 = prawie bezchmurnie i słaby wiatr (w nocy: silne wychładzanie)
            --Wiatr jako wektor. KRWR to kierunek, Z KTÓREGO wieje, stąd minus. 999 = zmienny -> NULL; cisza -> 0.
            CASE WHEN I.KRWR <> 999 THEN -I.FWR * SIN(RADIANS(I.KRWR)) END AS U,
            CASE WHEN I.KRWR <> 999 THEN -I.FWR * COS(RADIANS(I.KRWR)) END AS V,
@@ -72,6 +75,7 @@ dane AS (
     LEFT JOIN GIOS_PM10 AS G USING (ROK, MC, DZ, GG)
     WHERE I.ROK >= 2001   --LAG cofa się o wiersze, nie o godziny; przed 2001 dane są co 3 h
 ),
+
 -- KROKI 2–4: położenie Słońca nad lotniskiem (50,078° N, 19,785° E), wzory NOAA. Nie zależy od pomiarów.
 -- DEKL = deklinacja Słońca [rad], ROWN_CZASU = różnica czasu słonecznego i zegarowego [min]
 slonce_1 AS (
@@ -81,6 +85,7 @@ slonce_1 AS (
            229.18 * (0.000075 + 0.001868*COS(B) - 0.032077*SIN(B) - 0.014615*COS(2*B) - 0.040849*SIN(2*B)) AS ROWN_CZASU
     FROM dane
 ),
+
 -- OD_POLUDNIA = ile godzin minęło od południa słonecznego (ujemne = przed południem)
 slonce_2 AS (
     SELECT *,
@@ -89,18 +94,22 @@ slonce_2 AS (
            COS(RADIANS(50.078)) * COS(DEKL) AS S2
     FROM slonce_1
 ),
+
 -- POL_DNIA = połowa długości dnia [h]; wschód i zachód = chwila, gdy środek Słońca jest na −0,833°
 slonce_3 AS (
     SELECT *, DEGREES(ACOS((SIN(RADIANS(-0.833)) - S1) / S2)) / 15 AS POL_DNIA
     FROM slonce_2
 ),
+
 -- x - 24*FLOOR(x/24) to reszta z dzielenia przez 24 (zawsze 0–24, także dla x < 0)
 godziny AS (
     SELECT *,
+           SUM(JEST_CHLODZENIE) OVER (ORDER BY NR) AS SUMA_CHLODZENIA,      --suma narastająca od 2001 r.; różnica dwóch sum = liczba godzin między nimi
            (OD_POLUDNIA - POL_DNIA) - 24 * FLOOR((OD_POLUDNIA - POL_DNIA) / 24) AS OD_ZACHODU,
            (-POL_DNIA - OD_POLUDNIA) - 24 * FLOOR((-POL_DNIA - OD_POLUDNIA) / 24) AS DO_WSCHODU
     FROM slonce_3
 )
+
 -- KROK 5: gotowe kolumny
 SELECT ROK, MC, DZ, GG, WID, POGB, TEMP, TPTR, WLGW, FWR, KRWR, NOG, CLCM, HPOD, PPPM, WO6G,
        ROUND(TEMP - TPTR, 1) AS DEFICYT,                                     --Deficyt punktu rosy T − Td [°C]
@@ -163,13 +172,13 @@ SELECT ROK, MC, DZ, GG, WID, POGB, TEMP, TPTR, WLGW, FWR, KRWR, NOG, CLCM, HPOD,
        ROUND(DEGREES(ASIN(S1 + S2 * COS(RADIANS(15 * (OD_POLUDNIA + 4))))), 1) AS EL_SLONCA_H4,
        ROUND(DEGREES(ASIN(S1 + S2 * COS(RADIANS(15 * (OD_POLUDNIA + 5))))), 1) AS EL_SLONCA_H5,
 
-       -- Prognozowany deficyt punktu rosy w godzinie t+h [°C], jeśli temperatura będzie się zmieniać tak jak w ostatnich 3 h,
-       -- a punkt rosy zostanie bez zmian. Wartość <= 0 = powietrze powinno się nasycić.
-       ROUND(TEMP + 1 * (TEMP - LAG(TEMP, 3) OVER czas) / 3.0 - TPTR, 1) AS DEFICYT_PROGN_H1,
-       ROUND(TEMP + 2 * (TEMP - LAG(TEMP, 3) OVER czas) / 3.0 - TPTR, 1) AS DEFICYT_PROGN_H2,
-       ROUND(TEMP + 3 * (TEMP - LAG(TEMP, 3) OVER czas) / 3.0 - TPTR, 1) AS DEFICYT_PROGN_H3,
-       ROUND(TEMP + 4 * (TEMP - LAG(TEMP, 3) OVER czas) / 3.0 - TPTR, 1) AS DEFICYT_PROGN_H4,
-       ROUND(TEMP + 5 * (TEMP - LAG(TEMP, 3) OVER czas) / 3.0 - TPTR, 1) AS DEFICYT_PROGN_H5,
+       -- Prognozowany deficyt punktu rosy w godzinie t+h [°C], jeśli temperatura I punkt rosy będą się zmieniać
+       -- tak jak w ostatnich 3 h. Wartość <= 0 = powietrze powinno się nasycić.
+       ROUND((TEMP - TPTR) + 1 * ((TEMP - TPTR) - LAG(TEMP - TPTR, 3) OVER czas) / 3.0, 1) AS DEFICYT_PROGN_H1,
+       ROUND((TEMP - TPTR) + 2 * ((TEMP - TPTR) - LAG(TEMP - TPTR, 3) OVER czas) / 3.0, 1) AS DEFICYT_PROGN_H2,
+       ROUND((TEMP - TPTR) + 3 * ((TEMP - TPTR) - LAG(TEMP - TPTR, 3) OVER czas) / 3.0, 1) AS DEFICYT_PROGN_H3,
+       ROUND((TEMP - TPTR) + 4 * ((TEMP - TPTR) - LAG(TEMP - TPTR, 3) OVER czas) / 3.0, 1) AS DEFICYT_PROGN_H4,
+       ROUND((TEMP - TPTR) + 5 * ((TEMP - TPTR) - LAG(TEMP - TPTR, 3) OVER czas) / 3.0, 1) AS DEFICYT_PROGN_H5,
 
        -- O ile temperatura zmieniła się WCZORAJ między tą samą godziną a godziną o h późniejszą [°C].
        -- To nie jest zaglądanie w przyszłość: t+h−24 to dla h <= 5 co najmniej 19 godzin temu.
@@ -177,7 +186,33 @@ SELECT ROK, MC, DZ, GG, WID, POGB, TEMP, TPTR, WLGW, FWR, KRWR, NOG, CLCM, HPOD,
        ROUND(LAG(TEMP, 22) OVER czas - LAG(TEMP, 24) OVER czas, 1) AS DT_WCZORAJ_H2,
        ROUND(LAG(TEMP, 21) OVER czas - LAG(TEMP, 24) OVER czas, 1) AS DT_WCZORAJ_H3,
        ROUND(LAG(TEMP, 20) OVER czas - LAG(TEMP, 24) OVER czas, 1) AS DT_WCZORAJ_H4,
-       ROUND(LAG(TEMP, 19) OVER czas - LAG(TEMP, 24) OVER czas, 1) AS DT_WCZORAJ_H5
+       ROUND(LAG(TEMP, 19) OVER czas - LAG(TEMP, 24) OVER czas, 1) AS DT_WCZORAJ_H5,
+
+       -- Trend widzialności w metrach (od 2011 r., wcześniej NULL). Iloraz, a nie różnica: spadek o 500 m
+       -- znaczy dużo przy 1500 m, a prawie nic przy 20 km. < 1 = widzialność spada, > 1 = rośnie.
+       ROUND(WIDO / LAG(WIDO, 1) OVER czas, 3) AS WIDO_ILORAZ_1H,             --Widzialność teraz / widzialność 1 h temu
+       ROUND(WIDO / LAG(WIDO, 3) OVER czas, 3) AS WIDO_ILORAZ_3H,             --Widzialność teraz / widzialność 3 h temu
+       MIN(WIDO) OVER okno_6h AS WIDO_MIN_6H,                                 --Najmniejsza widzialność z 6 ostatnich godzin [m]
+
+       -- Warunki sprzyjające mgle
+       MIN(240, NR - MAX(CASE WHEN NOT JEST_WILGOTNO THEN NR END) OVER czas) AS NASYCENIE_TRWA_H,   --Ile godzin z rzędu deficyt <= 1 °C (0 = teraz jest większy)
+       CASE WHEN ABS(OD_POLUDNIA) > POL_DNIA AND ABS(OD_POLUDNIA) < 24 - POL_DNIA
+            THEN SUMA_CHLODZENIA - LAG(SUMA_CHLODZENIA, CAST(ROUND(OD_ZACHODU) AS INT)) OVER czas
+       END AS CHLODZENIE_H,                                                   --Ile godzin od zachodu Słońca było pogodnych i ze słabym wiatrem; w dzień NULL
+
+       -- Czy WCZORAJ w godzinie docelowej (t+h−24) była mgła (0/1). Dla h <= 5 to co najmniej 19 godzin temu.
+       LAG(JEST_MGLA, 23) OVER czas AS MGLA_WCZORAJ_H1,
+       LAG(JEST_MGLA, 22) OVER czas AS MGLA_WCZORAJ_H2,
+       LAG(JEST_MGLA, 21) OVER czas AS MGLA_WCZORAJ_H3,
+       LAG(JEST_MGLA, 20) OVER czas AS MGLA_WCZORAJ_H4,
+       LAG(JEST_MGLA, 19) OVER czas AS MGLA_WCZORAJ_H5,
+
+       -- Deficyt punktu rosy WCZORAJ w godzinie docelowej (t+h−24) [°C]
+       ROUND(LAG(TEMP - TPTR, 23) OVER czas, 1) AS DEFICYT_WCZORAJ_H1,
+       ROUND(LAG(TEMP - TPTR, 22) OVER czas, 1) AS DEFICYT_WCZORAJ_H2,
+       ROUND(LAG(TEMP - TPTR, 21) OVER czas, 1) AS DEFICYT_WCZORAJ_H3,
+       ROUND(LAG(TEMP - TPTR, 20) OVER czas, 1) AS DEFICYT_WCZORAJ_H4,
+       ROUND(LAG(TEMP - TPTR, 19) OVER czas, 1) AS DEFICYT_WCZORAJ_H5
 FROM godziny
 WINDOW czas     AS (ORDER BY NR),
        okno_6h  AS (ORDER BY NR ROWS BETWEEN 5 PRECEDING AND CURRENT ROW),

@@ -7,13 +7,13 @@
 #  pliki raw_data/GIOŚ_PM10/RRRR_PM10_1g.xlsx (tabela GIOS_PM10 w bazie, skrypt import_GIOS_to_sql.py).
 # =====================================================================================
 #
-# Funkcja data_import() (niżej w tym pliku) zwraca tabelę df z 71 kolumnami, lata 2001–2025, co 1 h:
+# Funkcja data_import() (niżej w tym pliku) zwraca tabelę df z 86 kolumnami, lata 2001–2025, co 1 h:
 #   - kolumny 1–16 pochodzą z plików CSV IMGW (tabela IMGW w bazie, schema.sql),
 #   - kolumny 17–22 wylicza baza (widok IMGW_cechy w schema.sql),
 #   - kolumny 23–25 dodaje funkcja data_import() podczas czyszczenia danych,
 #   - kolumna 26 pochodzi z GIOŚ (tabela GIOS_PM10, dołączana w widoku IMGW_cechy),
 #   - kolumna 27 (WIDO) pochodzi z plików CSV IMGW,
-#   - kolumny 28–71 wylicza baza (widok IMGW_cechy w schema.sql).
+#   - kolumny 28–86 wylicza baza (widok IMGW_cechy w schema.sql).
 #
 # Nr kolumny = numer kolumny w plikach s_t_566_*.csv liczony OD 0, tak jak indeks w pandas
 #              (df.iloc[:, nr]). W Excelu kolumna ma numer o 1 większy (A = 1).
@@ -59,7 +59,7 @@
 #  26. | Stężenie pyłu PM10                    | PM10  | tabela GIOS_PM10 (import_GIOS_to_sql.py),
 #      |                                       |       | dołączana w widoku IMGW_cechy (schema.sql)
 #
-#  KOLUMNY DODANE PÓŹNIEJ (27–71) – wszystkie liczone w widoku IMGW_cechy (schema.sql), oprócz WIDO z pliku CSV (nr 17, status 18)
+#  KOLUMNY DODANE PÓŹNIEJ (27–86) – wszystkie liczone w widoku IMGW_cechy (schema.sql), oprócz WIDO z pliku CSV (nr 17, status 18)
 #  Lp.    | Skrót                               | Co to jest
 #  -------+-------------------------------------+-----------------------------------------------------------------
 #  27.    | WIDO                                | Widzialność operatora [m]; dopiero od 2011 r., wcześniej NaN
@@ -83,10 +83,18 @@
 #  54–55. | OD_ZACHODU_H, DO_WSCHODU_H          | Godziny od ostatniego zachodu i do najbliższego wschodu Słońca
 #  56.    | DT_OD_ZACHODU                       | Zmiana temperatury od zachodu Słońca [°C]; w dzień NaN
 #  57–61. | EL_SLONCA_H1 … EL_SLONCA_H5         | Wysokość Słońca w godzinie t+1 … t+5 [°]
-#  62–66. | DEFICYT_PROGN_H1 … DEFICYT_PROGN_H5 | Deficyt punktu rosy w godzinie t+1 … t+5 [°C], jeśli temperatura będzie się
+#  62–66. | DEFICYT_PROGN_H1 … DEFICYT_PROGN_H5 | Deficyt punktu rosy w godzinie t+1 … t+5 [°C], jeśli temperatura i punkt rosy będą się
 #         |                                     | zmieniać tak jak w ostatnich 3 h; <= 0 = powietrze powinno się nasycić
 #  67–71. | DT_WCZORAJ_H1 … DT_WCZORAJ_H5       | O ile temperatura zmieniła się WCZORAJ od tej samej godziny do godziny o 1 … 5 h
 #         |                                     | późniejszej [°C]
+#  72–73. | WIDO_ILORAZ_1H, WIDO_ILORAZ_3H      | Widzialność [m] teraz / widzialność 1 (3) h temu; < 1 = spada; od 2011 r.
+#  74.    | WIDO_MIN_6H                         | Najmniejsza widzialność z 6 ostatnich godzin (razem z obecną) [m]; od 2011 r.
+#  75.    | NASYCENIE_TRWA_H                    | Ile godzin z rzędu deficyt punktu rosy <= 1 °C; 0 = teraz jest większy
+#  76.    | CHLODZENIE_H                        | Ile godzin od zachodu Słońca było pogodnych (NOG <= 2) i ze słabym wiatrem
+#         |                                     | (FWR <= 2 m/s), czyli z silnym wychładzaniem; w dzień NaN
+#  77–81. | MGLA_WCZORAJ_H1 … MGLA_WCZORAJ_H5   | Flaga 0/1: czy WCZORAJ w godzinie docelowej (t+h−24) była mgła (WID <= 3)
+#  82–86. | DEFICYT_WCZORAJ_H1 …                | Deficyt punktu rosy WCZORAJ w godzinie docelowej (t+h−24) [°C]
+#         | DEFICYT_WCZORAJ_H5                  |
 #
 #  Końcówka _H1 … _H5 = horyzont prognozy: model na +3 h dostaje tylko kolumny _H3 (wybiera je data_for_training.py).
 #  Każda cecha w wierszu godziny t używa tylko obserwacji z godziny t i wcześniejszych. Położenie Słońca
@@ -293,7 +301,7 @@ def data_import():
     # - sześć wyliczonych kolumn: DEFICYT (T − Td), DT_3H i DT_1H (zmiana temperatury za 3 h i 1 h),
     #   D_DEFICYT_2H (zmiana deficytu za 2 h), DWID_1H i DWID_3H (zmiana kodu widzialności za 1 h i 3 h),
     # - kolumnę PM10 z tabeli GIOS_PM10 (dane GIOŚ, dołączone po dacie i godzinie),
-    # - 45 kolumn dodanych później (WIDO i cechy 28–71 z opisu na górze pliku),
+    # - 60 kolumn dodanych później (WIDO i cechy 28–86 z opisu na górze pliku),
     # - tylko wiersze z lat 2001 i późniejszych.
     # ORDER BY gwarantuje kolejność wierszy według czasu – na niej opierają się diff() w kroku 3d
     # i okna 48 h w data_for_training.py (SQL bez ORDER BY nie obiecuje żadnej kolejności).

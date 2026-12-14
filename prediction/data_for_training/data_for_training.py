@@ -14,23 +14,24 @@ df = data_import()
 # =====================================================================================
 #  1. CECHY Z OKNA 48 h – każda podawana dla kilku chwil wstecz
 # =====================================================================================
-cechy = ["MC", "GG", "WID", "POGB", "TEMP", "TPTR", "WLGW", "FWR", "KRWR", "NOG", "CLCM", "HPOD", "PPPM", "WO6G",
-         "DEFICYT", "DT_3H", "DT_1H", "D_DEFICYT_2H", "DWID_1H", "DWID_3H",        # cechy wyliczane w bazie (schema.sql)
-         "NIEBO_NIEWIDOCZNE", "D_NOG_1H", "D_HPOD_1H",                             # cechy wyliczane w data_import()
+cechy = ["MC", "GG", "WID", "POGB", "TEMP", "TPTR", "WLGW", "FWR", "KRWR", "NOG", "CLCM", "HPOD", "PPPM", "WO6G", "DEFICYT", # DEFICYT wyliczany w bazie (schema.sql), ale opisuje stan, a nie zmianę, więc wartości sprzed kilku godzin też coś mówią
          "PM10"]
 
 # Ile godzin wstecz od chwili t (0 = teraz). Najdalej można sięgnąć 48 h.
-# 24 cechy × 9 chwil = 216 kolumn w X
+# 16 cech × 9 chwil = 144 kolumny w X
 GODZINY_WSTECZ = [48, 24, 12, 6, 4, 3, 2, 1, 0]
 
 
 # =====================================================================================
-#  2. CECHY DODATKOWE – podawane tylko dla chwili t, bo same opisują przeszłość lub przyszłe położenie Słońca
+#  2. CECHY DODATKOWE – podawane tylko dla chwili t, bo same opisują przeszłość lub przyszłe położenie Słońca (dają modelowi poewną koncepcję czasu)
 # =====================================================================================
 # Podzielone na grupy, żeby dało się je włączać i wyłączać przy treningu (argument grupy niżej).
-# Opis każdej cechy: data_scripts/data_import_from_sql.py, kolumny 27–71.
+# Opis każdej cechy: data_scripts/data_import_from_sql.py, kolumny 18–25 i 27–86.
 # Do nazw z listy CECHY_HORYZONTU dopisujemy numer horyzontu: "EL_SLONCA_H" -> EL_SLONCA_H3 dla modelu na +3 h.
 GRUPY_CECH = {
+    "zmiany_temp":   ["DT_1H", "DT_3H", "D_DEFICYT_2H"],
+    "zmiany_widz":   ["DWID_1H", "DWID_3H"],
+    "zmiany_chmur":  ["D_NOG_1H", "D_HPOD_1H", "NIEBO_NIEWIDOCZNE"],
     "widzialnosc_m": ["WIDO"],
     "tendencje":     ["DTPTR_1H", "DTPTR_3H", "DTPTR_6H", "DPPPM_3H", "DPPPM_12H", "DPPPM_24H",
                       "DEFICYT_PROGN_H", "DT_WCZORAJ_H", "DT_OD_ZACHODU"],
@@ -39,8 +40,11 @@ GRUPY_CECH = {
     "pogoda_flagi":  ["POGB_ZAMGLENIE", "POGB_PLYTKA_MGLA", "POGB_MGLA_OST_1H", "POGB_MGLA",
                       "POGB_MGLA_RZEDNIE", "POGB_MGLA_GESTNIEJE", "POGB_DYM", "POGB_OPAD"],
     "historia":      ["MGLA_TRWA_H", "OD_MGLY_H", "MGLA_24H", "OD_OPADU_H"],
+    "trend_widzialnosci": ["WIDO_ILORAZ_1H", "WIDO_ILORAZ_3H", "WIDO_MIN_6H"],
+    "warunki_mgly":  ["NASYCENIE_TRWA_H", "CHLODZENIE_H"],
+    "wczoraj":       ["MGLA_WCZORAJ_H", "DEFICYT_WCZORAJ_H"],
 }
-CECHY_HORYZONTU = ["EL_SLONCA_H", "DEFICYT_PROGN_H", "DT_WCZORAJ_H"]
+CECHY_HORYZONTU = ["EL_SLONCA_H", "DEFICYT_PROGN_H", "DT_WCZORAJ_H", "MGLA_WCZORAJ_H", "DEFICYT_WCZORAJ_H"]
 
 
 def cechy_dodatkowe(prediction_hour, grupy=None):
@@ -73,7 +77,7 @@ def cechy_dodatkowe(prediction_hour, grupy=None):
 # prediction_hour = 6, etykieta to tablica, w której mamy przewidywanie mgły w przód na wszystkie pięc godzin [1h, 2h, 3h, 4h, 5h]
 
 
-def _zbuduj(years, prediction_hour, grupy=None, godziny_wstecz=None):
+def _zbuduj(years, prediction_hour, grupy=None, godziny_wstecz=None, tylko_teraz=None):
     # Buduje nazwy kolumn, X i Y z sezonów IX–III. years = numery sezonów: rok 1 -> sezon IX 2001 – III 2002 itd.
     #
     # Każdy sezon jest osobnym ciągłym kawałkiem danych (IX–III), więc okno 48 h nigdy
@@ -88,20 +92,29 @@ def _zbuduj(years, prediction_hour, grupy=None, godziny_wstecz=None):
     if min(godziny_wstecz) < 0 or max(godziny_wstecz) > 48:
         raise ValueError("godziny_wstecz muszą być w zakresie 0–48")     # liczba ujemna = zaglądanie w przyszłość
 
-    dodatkowe = cechy_dodatkowe(prediction_hour, grupy)
+    # tylko_teraz = cechy z listy "cechy", które model ma dostać tylko dla chwili t, bez wartości sprzed kilku godzin
+    if tylko_teraz is None:
+        tylko_teraz = []
+    nieznane = [cecha for cecha in tylko_teraz if cecha not in cechy]
+    if nieznane:
+        raise ValueError(f"tylko_teraz: tych nazw nie ma na liście cechy: {nieznane}")     # np. literówka
+
+    z_okna = [cecha for cecha in cechy if cecha not in tylko_teraz]             # dla każdej godziny z godziny_wstecz
+    z_chwili_t = [cecha for cecha in cechy if cecha in tylko_teraz]             # tylko dla chwili t ...
+    z_chwili_t += cechy_dodatkowe(prediction_hour, grupy)                       # ... tak samo jak cechy dodatkowe
 
     # Nazwy kolumn X, np. "0-WID" = widzialność teraz, "6-TPTR" = punkt rosy 6 h temu.
-    # Liczba przed myślnikiem = ile godzin wstecz od chwili t. Cechy dodatkowe mają zawsze "0-".
-    nazwy_cech = [str(wstecz) + "-" + cecha for wstecz in godziny_wstecz for cecha in cechy]
-    nazwy_cech += ["0-" + cecha for cecha in dodatkowe]
+    # Liczba przed myślnikiem = ile godzin wstecz od chwili t. Cechy dodatkowe i te z tylko_teraz mają zawsze "0-".
+    nazwy_cech = [str(wstecz) + "-" + cecha for wstecz in godziny_wstecz for cecha in z_okna]
+    nazwy_cech += ["0-" + cecha for cecha in z_chwili_t]
 
     X_list = []
     Y_list = []
 
     for year in years:
         sezon = df.loc[((df["ROK"] == (2000 + year)) & (df["MC"] > 8)) | ((df["ROK"] == (2001 + year)) & (df["MC"] < 4))]
-        A = sezon[cechy].to_numpy(dtype=float)           # cały sezon -> tablica numpy, RAZ (zamiast iloc w każdej iteracji)
-        D = sezon[dodatkowe].to_numpy(dtype=float)
+        A = sezon[z_okna].to_numpy(dtype=float)          # cały sezon -> tablica numpy, RAZ (zamiast iloc w każdej iteracji)
+        D = sezon[z_chwili_t].to_numpy(dtype=float)
 
         # Liczba próbek. Odejmujemy 53 = 48 h okna + 5 h najdalszej etykiety, żeby każdy model (+1 … +5 h)
         # dostawał taki sam zakres próbek i żeby nie wychodzić poza tablicę.
@@ -122,11 +135,6 @@ def _zbuduj(years, prediction_hour, grupy=None, godziny_wstecz=None):
     return nazwy_cech, np.concatenate(X_list), np.concatenate(Y_list)
 
 
-def _tabela(X_data, nazwy_cech):
-    # X jako tabela pandas z nazwami kolumn. Model zapamiętuje te nazwy w fit(), a przy predict
-    # sprawdza, czy dostał te same kolumny w tej samej kolejności (bez nazw – numpy – wypisywał ostrzeżenie,
-    # że nie może tego sprawdzić). W takiej formie dane przyjmują LightGBM, XGBoost i scikit-learn: model.fit(X, y).
-    return pd.DataFrame(X_data, columns=nazwy_cech)
 
 
 # =====================================================================================
@@ -134,40 +142,38 @@ def _tabela(X_data, nazwy_cech):
 # =====================================================================================
 # Każda zwraca: nazwy_cech, X, Y. Przykłady:
 #   training_data(1)                                      wszystkie cechy (domyślnie)
-#   training_data(1, grupy=[])                            tylko 216 kolumn z okna 48 h, bez cech dodatkowych
+#   training_data(1, grupy=[])                            tylko 144 kolumny z okna 48 h, bez cech dodatkowych
 #   training_data(3, grupy=["slonce", "tendencje"])       okno 48 h + dwie wybrane grupy
 #   training_data(3, godziny_wstecz=[3, 1, 0])            okno zmniejszone do t−3, t−1 i t + wszystkie grupy
-# WAŻNE: trening, walidacja i test muszą dostać TE SAME wartości grupy i godziny_wstecz.
+#   training_data(3, tylko_teraz=["KRWR", "MC", "GG"])    te trzy cechy tylko dla chwili t, reszta cech z okna bez zmian
+# WAŻNE: trening, walidacja i test muszą dostać TE SAME wartości grupy, godziny_wstecz i tylko_teraz.
 
 
 # Training data to okres od września 2001 do marca 2019 (18 sezonów)
 
-def training_data(prediction_hour, grupy=None, godziny_wstecz=None):
-    nazwy_cech, X_data, Y_data = _zbuduj(range(1, 19), prediction_hour, grupy, godziny_wstecz)
+def training_data(prediction_hour, grupy=None, godziny_wstecz=None, tylko_teraz=None):
+    nazwy_cech, X_data, Y_data = _zbuduj(range(1, 19), prediction_hour, grupy, godziny_wstecz, tylko_teraz)
 
     # Tasowanie próbek (X i Y tym samym ziarnem -> ta sama permutacja, więc pary X–Y się nie rozjeżdżają).
     # Dla drzew (GBDT) kolejność próbek praktycznie nie ma znaczenia, ale nie szkodzi.
     np.random.default_rng(42).shuffle(X_data)
     np.random.default_rng(42).shuffle(Y_data)
 
-    return nazwy_cech, _tabela(X_data, nazwy_cech), Y_data
+    return nazwy_cech, pd.DataFrame(X_data, columns=nazwy_cech), Y_data
 
 
 # Validation data to okres od września 2019 do marca 2023 (4 sezony)
 
-def validation_data(prediction_hour, grupy=None, godziny_wstecz=None):
-    nazwy_cech, X_data, Y_data = _zbuduj(range(19, 23), prediction_hour, grupy, godziny_wstecz)
-    return nazwy_cech, _tabela(X_data, nazwy_cech), Y_data
+def validation_data(prediction_hour, grupy=None, godziny_wstecz=None, tylko_teraz=None):
+    nazwy_cech, X_data, Y_data = _zbuduj(range(19, 23), prediction_hour, grupy, godziny_wstecz, tylko_teraz)
+
+    return nazwy_cech, pd.DataFrame(X_data, columns=nazwy_cech), Y_data
 
 
 # Testing data to okres od września 2023 do marca 2025 (2 sezony)
 
-def test_data(prediction_hour, grupy=None, godziny_wstecz=None):
-    nazwy_cech, X_data, Y_data = _zbuduj(range(23, 25), prediction_hour, grupy, godziny_wstecz)
-    return nazwy_cech, _tabela(X_data, nazwy_cech), Y_data
+def test_data(prediction_hour, grupy=None, godziny_wstecz=None, tylko_teraz=None):
+    nazwy_cech, X_data, Y_data = _zbuduj(range(23, 25), prediction_hour, grupy, godziny_wstecz, tylko_teraz)
 
+    return nazwy_cech, pd.DataFrame(X_data, columns=nazwy_cech), Y_data
 
-if __name__ == "__main__":
-
-    nazwy_cech, x_training_data, y_training_data = training_data(2)
-    print(x_training_data.shape, y_training_data.shape)

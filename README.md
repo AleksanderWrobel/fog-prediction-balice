@@ -30,9 +30,9 @@ W bazie są dwie tabele, po jednej na każde źródło, i widok, który je łąc
 |---|---|---|
 | tabela `IMGW` | obserwacje SYNOP z Balic (WID, TEMP, TPTR, wiatr, chmury, …), co 1 h od 2001 r. | `data_scripts/import_IMGW_to_sql.py` |
 | tabela `GIOS_PM10` | godzinowe PM10 z dwóch stacji w Krakowie (Al. Krasińskiego, ul. Bulwarowa) i ich średnia, 2003–2025, czas w UTC | `data_scripts/import_GIOS_to_sql.py` |
-| widok `IMGW_cechy` | wszystkie godziny IMGW od 2001 r. + cechy wyliczane (`DEFICYT`, `DT_3H`, `DT_1H`, `D_DEFICYT_2H`, `DWID_1H`, `DWID_3H` i 44 cechy dla modeli z rozdziału 5.3) + kolumna `PM10` z GIOŚ | `data_scripts/schema.sql` |
+| widok `IMGW_cechy` | wszystkie godziny IMGW od 2001 r. + cechy wyliczane (`DEFICYT`, `DT_3H`, `DT_1H`, `D_DEFICYT_2H`, `DWID_1H`, `DWID_3H` i 59 cech dla modeli z rozdziału 5.3) + kolumna `PM10` z GIOŚ | `data_scripts/schema.sql` |
 
-Funkcja `data_import()` czyta widok `IMGW_cechy`, czyści dane, dolicza trzy cechy (`NIEBO_NIEWIDOCZNE`, `D_NOG_1H`, `D_HPOD_1H`) i zwraca tabelę z 71 kolumnami (26 podstawowych, widzialność w metrach `WIDO` i 44 dodatkowe cechy wyliczane). Odczyt trwa ok. 11 s, bo baza liczy cechy przy każdym odczycie. Opis każdej kolumny jest na początku `data_scripts/data_import_from_sql.py` i w instrukcji do analizy danych.
+Funkcja `data_import()` czyta widok `IMGW_cechy`, czyści dane, dolicza trzy cechy (`NIEBO_NIEWIDOCZNE`, `D_NOG_1H`, `D_HPOD_1H`) i zwraca tabelę z 86 kolumnami (26 podstawowych, widzialność w metrach `WIDO` i 59 dodatkowych cech wyliczanych). Odczyt trwa ok. 11 s, bo baza liczy cechy przy każdym odczycie. Opis każdej kolumny jest na początku `data_scripts/data_import_from_sql.py` i w instrukcji do analizy danych.
 
 > ⚠️ **Zasada dla członków projektu: nie zmieniamy `baza.db`.**
 > - Z bazy **tylko czytamy** – przez funkcję `data_import()`. Otwiera ona bazę w trybie tylko do odczytu, więc nic w niej nie zmienia.
@@ -259,7 +259,7 @@ Cechy wyliczane powstają z parametrów zestawu startowego, więc nie wymagają 
 
 #### Cechy wyliczane, które już są w danych
 
-`data_import()` zwraca je jako kolumny 17–25. Wszystkie trafiają też do modeli (lista `cechy` w `prediction/data_for_training/data_for_training.py`: 24 cechy × 9 chwil okna = 216 kolumn w `X`). Cechy dodane później (kolumny 27–71) są w drugiej tabeli niżej.
+`data_import()` zwraca je jako kolumny 17–25. Wszystkie trafiają też do modeli (`prediction/data_for_training/data_for_training.py`). `DEFICYT` jest na liście `cechy`, czyli model dostaje go dla każdej chwili okna (16 cech × 9 chwil = 144 kolumny w `X`). Pozostałe są w grupach `zmiany_temp`, `zmiany_widz` i `zmiany_chmur` i trafiają do modelu tylko dla chwili *t*. Cechy dodane później (kolumny 27–86) są w drugiej tabeli niżej.
 
 | Kolumna | Co to jest | Gdzie liczona | Znaczenie dla mgły |
 |---|---|---|---|
@@ -278,7 +278,7 @@ Cechy wyliczane powstają z parametrów zestawu startowego, więc nie wymagają 
 > - `DWID_*` i `D_HPOD_1H` to różnice **kodów**, a nie metrów – kody oznaczają przedziały o różnej szerokości.
 > - Nie są jeszcze policzone: godzina i dzień roku jako sin/cos (parametr 23), flagi braków (27) i trend `WLGW`.
 
-#### Cechy dodane dla modeli (kolumny 27–71)
+#### Cechy dodane dla modeli (kolumny 27–86)
 
 Wszystkie są liczone w widoku `IMGW_cechy` (`schema.sql`), oprócz `WIDO`, które pochodzi z plików IMGW. Do modeli trafiają **tylko dla chwili *t***, bo same opisują przeszłość. W `data_for_training.py` są podzielone na grupy, które można włączać i wyłączać, np. `training_data(3, grupy=["slonce", "tendencje"])`.
 
@@ -290,6 +290,9 @@ Wszystkie są liczone w widoku `IMGW_cechy` (`schema.sql`), oprócz `WIDO`, któ
 | `wiatr_chmury` | `WIATR_U`, `WIATR_V`, `WIATR_ZMIENNY`, `WIATR_U_6H`, `WIATR_V_6H`, `FWR_6H`, `NOG_6H` | parametr 26 oraz średni wiatr i zachmurzenie z 6 h |
 | `pogoda_flagi` | `POGB_ZAMGLENIE`, `POGB_PLYTKA_MGLA`, `POGB_MGLA_OST_1H`, `POGB_MGLA`, `POGB_MGLA_RZEDNIE`, `POGB_MGLA_GESTNIEJE`, `POGB_DYM`, `POGB_OPAD` | kod `POGB` rozbity na pytania tak/nie |
 | `historia` | `MGLA_TRWA_H`, `OD_MGLY_H`, `MGLA_24H`, `OD_OPADU_H` | ile trwa obecna mgła, kiedy była ostatnia, ile godzin minęło od opadu (wilgotny grunt) |
+| `trend_widzialnosci` | `WIDO_ILORAZ_1H`, `WIDO_ILORAZ_3H`, `WIDO_MIN_6H` | czy widzialność w metrach spada, zanim zmieni się kod `WID`; dane dopiero od 2011 r. |
+| `warunki_mgly` | `NASYCENIE_TRWA_H`, `CHLODZENIE_H` | jak długo powietrze jest bliskie nasycenia (deficyt ≤ 1 °C) i ile godzin od zachodu było pogodnych ze słabym wiatrem (mgła radiacyjna) |
+| `wczoraj` | `MGLA_WCZORAJ_H1…H5`, `DEFICYT_WCZORAJ_H1…H5` | co działo się wczoraj w godzinie docelowej: przy tej samej pogodzie mgła często wraca o podobnej porze |
 
 Kolumny z końcówką `_H1` … `_H5` zależą od horyzontu: model na +3 h dostaje tylko `_H3`, a model na wszystkie horyzonty naraz – wszystkie pięć.
 

@@ -57,15 +57,15 @@ df = data_import()
 # =====================================================================================
 #  2. CO JEST W TABELI df
 # =====================================================================================
-# Tabela ma 71 kolumn, w każdej jest inna zmienna. Poniżej podsumowanie (przygotowane przez Claude),
+# Tabela ma 86 kolumn, w każdej jest inna zmienna. Poniżej podsumowanie (przygotowane przez Claude),
 # co znajduje się w poszczególnych kolumnach i jak to rozumieć:
 #
-# Funkcja data_import() zwraca tabelę df z 71 kolumnami, lata 2001–2025, co 1 h:
+# Funkcja data_import() zwraca tabelę df z 86 kolumnami, lata 2001–2025, co 1 h:
 #   - kolumny 1–16 pochodzą z plików CSV IMGW (tabela IMGW w bazie, schema.sql),
 #   - kolumny 17–22 wylicza baza (widok IMGW_cechy w schema.sql),
 #   - kolumny 23–25 dodaje funkcja data_import() podczas czyszczenia danych,
 #   - kolumna 26 (PM10) pochodzi z GIOŚ (tabela GIOS_PM10, dołączana w widoku IMGW_cechy),
-#   - kolumny 27–71 to widzialność w metrach (WIDO) i cechy wyliczane dla modeli (tendencje, Słońce, historia mgły …);
+#   - kolumny 27–86 to widzialność w metrach (WIDO) i cechy wyliczane dla modeli (tendencje, Słońce, historia mgły …);
 #     ich opis jest na początku data_scripts/data_import_from_sql.py.
 #
 # Nr kolumny = numer kolumny w plikach s_t_566_*.csv liczony OD 0, tak jak indeks w pandas
