@@ -227,7 +227,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder projektu
 
 from data_scripts.data_import_from_sql import data_import
 
-df = data_import()      # tabela pandas: wszystkie godziny 2001–2025, 20 kolumn
+df = data_import()      # tabela pandas: wszystkie godziny 2001–2025, 71 kolumn
 
 print(df.shape)
 print(df.head())

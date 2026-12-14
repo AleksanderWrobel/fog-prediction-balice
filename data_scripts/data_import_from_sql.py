@@ -7,11 +7,13 @@
 #  pliki raw_data/GIOŚ_PM10/RRRR_PM10_1g.xlsx (tabela GIOS_PM10 w bazie, skrypt import_GIOS_to_sql.py).
 # =====================================================================================
 #
-# Funkcja data_import() (niżej w tym pliku) zwraca tabelę df z 26 kolumnami, lata 2001–2025, co 1 h:
+# Funkcja data_import() (niżej w tym pliku) zwraca tabelę df z 71 kolumnami, lata 2001–2025, co 1 h:
 #   - kolumny 1–16 pochodzą z plików CSV IMGW (tabela IMGW w bazie, schema.sql),
 #   - kolumny 17–22 wylicza baza (widok IMGW_cechy w schema.sql),
 #   - kolumny 23–25 dodaje funkcja data_import() podczas czyszczenia danych,
-#   - kolumna 26 pochodzi z GIOŚ (tabela GIOS_PM10, dołączana w widoku IMGW_cechy).
+#   - kolumna 26 pochodzi z GIOŚ (tabela GIOS_PM10, dołączana w widoku IMGW_cechy),
+#   - kolumna 27 (WIDO) pochodzi z plików CSV IMGW,
+#   - kolumny 28–71 wylicza baza (widok IMGW_cechy w schema.sql).
 #
 # Nr kolumny = numer kolumny w plikach s_t_566_*.csv liczony OD 0, tak jak indeks w pandas
 #              (df.iloc[:, nr]). W Excelu kolumna ma numer o 1 większy (A = 1).
@@ -56,6 +58,39 @@
 #  ----+---------------------------------------+-------+------------------------------------------------
 #  26. | Stężenie pyłu PM10                    | PM10  | tabela GIOS_PM10 (import_GIOS_to_sql.py),
 #      |                                       |       | dołączana w widoku IMGW_cechy (schema.sql)
+#
+#  KOLUMNY DODANE PÓŹNIEJ (27–71) – wszystkie liczone w widoku IMGW_cechy (schema.sql), oprócz WIDO z pliku CSV (nr 17, status 18)
+#  Lp.    | Skrót                               | Co to jest
+#  -------+-------------------------------------+-----------------------------------------------------------------
+#  27.    | WIDO                                | Widzialność operatora [m]; dopiero od 2011 r., wcześniej NaN
+#  28–30. | DTPTR_1H, DTPTR_3H, DTPTR_6H        | Zmiana punktu rosy za 1, 3 i 6 h [°C]; dodatnia = przybywa wilgoci
+#  31–33. | DPPPM_3H, DPPPM_12H, DPPPM_24H      | Zmiana ciśnienia za 3, 12 i 24 h [hPa]; dodatnia = buduje się wyż
+#  34–35. | WIATR_U, WIATR_V                    | Składowe wiatru [m/s]: U > 0 wieje na wschód, V > 0 wieje na północ;
+#         |                                     | cisza = 0, wiatr zmienny (KRWR = 999) = NaN
+#  36.    | WIATR_ZMIENNY                       | Flaga 0/1: kierunek wiatru zmienny (KRWR = 999)
+#  37–39. | WIATR_U_6H, WIATR_V_6H, FWR_6H      | Średnie z 6 ostatnich godzin: U, V i prędkość wiatru [m/s]
+#  40.    | NOG_6H                              | Średnie zachmurzenie z 6 ostatnich godzin [oktanty], NOG 9 liczone jak 8
+#  41–48. | POGB_ZAMGLENIE, POGB_PLYTKA_MGLA,   | Flagi 0/1 z kodu POGB: 10; 11–12;
+#         | POGB_MGLA_OST_1H, POGB_MGLA,        | 28; 40–49;
+#         | POGB_MGLA_RZEDNIE,                  | 42–43;
+#         | POGB_MGLA_GESTNIEJE,                | 46–47;
+#         | POGB_DYM, POGB_OPAD                 | 04–05; 50–99
+#  49.    | MGLA_TRWA_H                         | Ile godzin z rzędu trwa mgła (WID <= 3); 0 = teraz nie ma mgły
+#  50.    | OD_MGLY_H                           | Ile godzin minęło od ostatniej mgły; 0 = jest teraz, najwyżej 240
+#  51.    | MGLA_24H                            | Ile godzin z mgłą było w ostatnich 24 h (razem z obecną)
+#  52.    | OD_OPADU_H                          | Ile godzin minęło od ostatniego opadu (POGB 50–99); najwyżej 240
+#  53.    | EL_SLONCA                           | Wysokość Słońca nad horyzontem [°]; ujemna = noc
+#  54–55. | OD_ZACHODU_H, DO_WSCHODU_H          | Godziny od ostatniego zachodu i do najbliższego wschodu Słońca
+#  56.    | DT_OD_ZACHODU                       | Zmiana temperatury od zachodu Słońca [°C]; w dzień NaN
+#  57–61. | EL_SLONCA_H1 … EL_SLONCA_H5         | Wysokość Słońca w godzinie t+1 … t+5 [°]
+#  62–66. | DEFICYT_PROGN_H1 … DEFICYT_PROGN_H5 | Deficyt punktu rosy w godzinie t+1 … t+5 [°C], jeśli temperatura będzie się
+#         |                                     | zmieniać tak jak w ostatnich 3 h; <= 0 = powietrze powinno się nasycić
+#  67–71. | DT_WCZORAJ_H1 … DT_WCZORAJ_H5       | O ile temperatura zmieniła się WCZORAJ od tej samej godziny do godziny o 1 … 5 h
+#         |                                     | późniejszej [°C]
+#
+#  Końcówka _H1 … _H5 = horyzont prognozy: model na +3 h dostaje tylko kolumny _H3 (wybiera je data_for_training.py).
+#  Każda cecha w wierszu godziny t używa tylko obserwacji z godziny t i wcześniejszych. Położenie Słońca
+#  w godzinie t+h wynika z astronomii, a nie z pomiaru, więc też nie zdradza modelowi przyszłości.
 #
 #  Z pierwotnej listy usunięto TG05 (temperatura gruntu), USLN (usłonecznienie) i ROSW (rosa) –
 #  w latach 2001–2025 są prawie puste (TG05: tylko 2011–2015 i część 2025, USLN: prawie tylko 2025,
@@ -254,13 +289,15 @@ def data_import():
     # i wczytujemy widok IMGW_cechy do tabeli pandas (DataFrame).
     #
     # SELECT * FROM IMGW_cechy zwraca:
-    # - wszystkie kolumny z tabeli IMGW (dzięki SELECT * w widoku),
+    # - kolumny z tabeli IMGW,
     # - sześć wyliczonych kolumn: DEFICYT (T − Td), DT_3H i DT_1H (zmiana temperatury za 3 h i 1 h),
     #   D_DEFICYT_2H (zmiana deficytu za 2 h), DWID_1H i DWID_3H (zmiana kodu widzialności za 1 h i 3 h),
     # - kolumnę PM10 z tabeli GIOS_PM10 (dane GIOŚ, dołączone po dacie i godzinie),
+    # - 45 kolumn dodanych później (WIDO i cechy 28–71 z opisu na górze pliku),
     # - tylko wiersze z lat 2001 i późniejszych.
     # ORDER BY gwarantuje kolejność wierszy według czasu – na niej opierają się diff() w kroku 3d
     # i okna 48 h w data_for_training.py (SQL bez ORDER BY nie obiecuje żadnej kolejności).
+    # Trwa to ok. 11 s, bo baza liczy wszystkie cechy od nowa przy każdym odczycie.
     path = Path(__file__).resolve().parent / "baza.db"     # baza.db leży obok tego pliku, w data_scripts/
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     df = pd.read_sql_query("SELECT * FROM IMGW_cechy ORDER BY ROK, MC, DZ, GG", connection)
@@ -315,11 +352,15 @@ def data_import():
 
 
     # =====================================================================================
-    #  4. PM10 – PRZENIESIENIE NA KONIEC TABELI
+    #  4. KOLEJNOŚĆ KOLUMN
     # =====================================================================================
-    # PM10 pochodzi z innego źródła (GIOŚ), więc stawiamy ją jako ostatnią kolumnę (nr 26).
-    # Braków (NaN) celowo NIE uzupełniamy – patrz opis kolumny 26 na górze pliku.
-    df["PM10"] = df.pop("PM10")      # pop wyjmuje kolumnę z tabeli, przypisanie dokleja ją na końcu
+    # Kolumny 1–26 zostają na starych miejscach (NIEBO_NIEWIDOCZNE, D_NOG_1H, D_HPOD_1H, potem PM10),
+    # a kolumny dodane później idą za nimi. W widoku stoją one po PM10.
+    # Braków (NaN) w PM10 i WIDO celowo NIE uzupełniamy – patrz opisy na górze pliku.
+    policzone_tutaj = ["NIEBO_NIEWIDOCZNE", "D_NOG_1H", "D_HPOD_1H"]
+    z_widoku = [kolumna for kolumna in df.columns if kolumna not in policzone_tutaj]
+    nr_pm10 = z_widoku.index("PM10")
+    df = df[z_widoku[:nr_pm10] + policzone_tutaj + z_widoku[nr_pm10:]]
 
     return df
 

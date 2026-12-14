@@ -30,9 +30,9 @@ W bazie są dwie tabele, po jednej na każde źródło, i widok, który je łąc
 |---|---|---|
 | tabela `IMGW` | obserwacje SYNOP z Balic (WID, TEMP, TPTR, wiatr, chmury, …), co 1 h od 2001 r. | `data_scripts/import_IMGW_to_sql.py` |
 | tabela `GIOS_PM10` | godzinowe PM10 z dwóch stacji w Krakowie (Al. Krasińskiego, ul. Bulwarowa) i ich średnia, 2003–2025, czas w UTC | `data_scripts/import_GIOS_to_sql.py` |
-| widok `IMGW_cechy` | wszystkie godziny IMGW od 2001 r. + cechy wyliczane (`DEFICYT`, `DT_3H`, `DT_1H`, `D_DEFICYT_2H`, `DWID_1H`, `DWID_3H`) + kolumna `PM10` z GIOŚ | `data_scripts/schema.sql` |
+| widok `IMGW_cechy` | wszystkie godziny IMGW od 2001 r. + cechy wyliczane (`DEFICYT`, `DT_3H`, `DT_1H`, `D_DEFICYT_2H`, `DWID_1H`, `DWID_3H` i 44 cechy dla modeli z rozdziału 5.3) + kolumna `PM10` z GIOŚ | `data_scripts/schema.sql` |
 
-Funkcja `data_import()` czyta widok `IMGW_cechy`, czyści dane, dolicza trzy cechy (`NIEBO_NIEWIDOCZNE`, `D_NOG_1H`, `D_HPOD_1H`) i zwraca tabelę z 26 kolumnami (25 z IMGW i cech wyliczanych + `PM10`). Opis każdej kolumny jest na początku `data_scripts/data_import_from_sql.py` i w instrukcji do analizy danych.
+Funkcja `data_import()` czyta widok `IMGW_cechy`, czyści dane, dolicza trzy cechy (`NIEBO_NIEWIDOCZNE`, `D_NOG_1H`, `D_HPOD_1H`) i zwraca tabelę z 71 kolumnami (26 podstawowych, widzialność w metrach `WIDO` i 44 dodatkowe cechy wyliczane). Odczyt trwa ok. 11 s, bo baza liczy cechy przy każdym odczycie. Opis każdej kolumny jest na początku `data_scripts/data_import_from_sql.py` i w instrukcji do analizy danych.
 
 > ⚠️ **Zasada dla członków projektu: nie zmieniamy `baza.db`.**
 > - Z bazy **tylko czytamy** – przez funkcję `data_import()`. Otwiera ona bazę w trybie tylko do odczytu, więc nic w niej nie zmienia.
@@ -259,7 +259,7 @@ Cechy wyliczane powstają z parametrów zestawu startowego, więc nie wymagają 
 
 #### Cechy wyliczane, które już są w danych
 
-`data_import()` zwraca je jako kolumny 17–25. Wszystkie trafiają też do modeli (lista `cechy` w `prediction/data_for_training/data_for_training.py`: 24 cechy × 9 chwil okna = 216 kolumn w `X`).
+`data_import()` zwraca je jako kolumny 17–25. Wszystkie trafiają też do modeli (lista `cechy` w `prediction/data_for_training/data_for_training.py`: 24 cechy × 9 chwil okna = 216 kolumn w `X`). Cechy dodane później (kolumny 27–71) są w drugiej tabeli niżej.
 
 | Kolumna | Co to jest | Gdzie liczona | Znaczenie dla mgły |
 |---|---|---|---|
@@ -276,7 +276,22 @@ Cechy wyliczane powstają z parametrów zestawu startowego, więc nie wymagają 
 > - **Dlaczego zmiany, skoro model i tak dostaje wartości z kilku godzin okna:** drzewo decyzyjne pyta o jedną cechę naraz, więc samo nie odejmie `WID` z *t* i z *t−1*. Gotowa różnica pozwala zapytać „czy widzialność spada?” jednym podziałem.
 > - `D_NOG_1H` i `D_HPOD_1H` są liczone w `data_import()`, a nie w bazie, bo muszą powstać **po** poprawkach `NOG` 9 → 8 i brak `HPOD` → 0. Na surowych danych przejście 8 → 9 (mgła zasłoniła niebo) dałoby +1 oktant, a brak `HPOD` dałby pustą różnicę dokładnie w godzinach z mgłą.
 > - `DWID_*` i `D_HPOD_1H` to różnice **kodów**, a nie metrów – kody oznaczają przedziały o różnej szerokości.
-> - Pozostałe cechy z tabeli wyżej (parametry 23–26) i trendy `TPTR`, `WLGW`, `PPPM` nie są jeszcze policzone.
+> - Nie są jeszcze policzone: godzina i dzień roku jako sin/cos (parametr 23), flagi braków (27) i trend `WLGW`.
+
+#### Cechy dodane dla modeli (kolumny 27–71)
+
+Wszystkie są liczone w widoku `IMGW_cechy` (`schema.sql`), oprócz `WIDO`, które pochodzi z plików IMGW. Do modeli trafiają **tylko dla chwili *t***, bo same opisują przeszłość. W `data_for_training.py` są podzielone na grupy, które można włączać i wyłączać, np. `training_data(3, grupy=["slonce", "tendencje"])`.
+
+| Grupa | Kolumny | Znaczenie dla mgły |
+|---|---|---|
+| `widzialnosc_m` | `WIDO` | widzialność w metrach: kod `WID` = 4 to cały przedział 1–2 km; dane dopiero od 2011 r. |
+| `tendencje` | `DTPTR_1H/3H/6H`, `DPPPM_3H/12H/24H`, `DEFICYT_PROGN_H1…H5`, `DT_WCZORAJ_H1…H5`, `DT_OD_ZACHODU` | czy przybywa wilgoci, czy buduje się wyż, czy przy obecnym tempie ochładzania powietrze się nasyci, jak temperatura zmieniała się wczoraj o tej porze, ile spadła od zachodu Słońca |
+| `slonce` | `EL_SLONCA`, `EL_SLONCA_H1…H5`, `OD_ZACHODU_H`, `DO_WSCHODU_H` | parametry 24–25: jak długo trwa noc i czy w godzinie docelowej będzie już dzień |
+| `wiatr_chmury` | `WIATR_U`, `WIATR_V`, `WIATR_ZMIENNY`, `WIATR_U_6H`, `WIATR_V_6H`, `FWR_6H`, `NOG_6H` | parametr 26 oraz średni wiatr i zachmurzenie z 6 h |
+| `pogoda_flagi` | `POGB_ZAMGLENIE`, `POGB_PLYTKA_MGLA`, `POGB_MGLA_OST_1H`, `POGB_MGLA`, `POGB_MGLA_RZEDNIE`, `POGB_MGLA_GESTNIEJE`, `POGB_DYM`, `POGB_OPAD` | kod `POGB` rozbity na pytania tak/nie |
+| `historia` | `MGLA_TRWA_H`, `OD_MGLY_H`, `MGLA_24H`, `OD_OPADU_H` | ile trwa obecna mgła, kiedy była ostatnia, ile godzin minęło od opadu (wilgotny grunt) |
+
+Kolumny z końcówką `_H1` … `_H5` zależą od horyzontu: model na +3 h dostaje tylko `_H3`, a model na wszystkie horyzonty naraz – wszystkie pięć.
 
 > **Do rozważenia:** typ cyrkulacji atmosferycznej według kalendarza Niedźwiedzia. Według pracy Skrzyńskiej (2019) mgła w Balicach najczęściej występuje w sytuacjach bezadwekcyjnych: w centrum wyżu i klinie antycyklonalnym. To gotowa, fizycznie uzasadniona cecha synoptyczna.
 
