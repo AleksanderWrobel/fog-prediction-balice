@@ -12,9 +12,6 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder projektu
 
 from data_for_training.data_for_training import training_data, validation_data, test_data
 
-nazwa_cech, X_tr, Y_tr = training_data(1)
-_, X_val, Y_val = validation_data(1)
-
 import numpy as np
 from sklearn.metrics import brier_score_loss
 from sklearn.linear_model import LogisticRegression
@@ -23,7 +20,11 @@ from sklearn.preprocessing import StandardScaler
 import lightgbm as lgb
 
 
-def brier_scores():
+def brier_scores(h):
+    # h = horyzont prognozy w godzinach (1-5), wszystkie modele odniesienia liczymy dla tego samego horyzontu
+    nazwa_cech, X_tr, Y_tr = training_data(h)
+    _, X_val, Y_val = validation_data(h)
+
     # ------------------------------ First of all we calculate brier score for klimatology: -------------------------------------------------
 
     p_klim = np.full(len(Y_val), Y_tr.mean())
@@ -39,7 +40,7 @@ def brier_scores():
     brier_pers  = brier_score_loss(Y_val, p_pers)
 
     # ----------------------------- logistic reggresion -------------------------------
-    cechy_reg = ["0-WID", "0-DEFICYT", "0-FWR", "0-NOG", "0-EL_SLONCA_H1"]      # _H1 = wysokość Słońca za 1 h, dla modelu na +3 h byłoby 
+    cechy_reg = ["0-WID", "0-DEFICYT", "0-FWR", "0-NOG", f"0-EL_SLONCA_H{h}"]  # wysokość Słońca za h godzin
 
     # StandardScaler przelicza każdą cechę na średnią 0 i odchylenie 1 (średnią i odchylenie bierze tylko z danych treningowych).
     # Dzięki temu cechy w różnych jednostkach są traktowane tak samo, a ich wagi można ze sobą porównywać.

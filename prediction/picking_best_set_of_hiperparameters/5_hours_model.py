@@ -1,0 +1,103 @@
+# First model, which is responsible for nowcasting fog for 5th hour in the future
+
+import time
+start = time.perf_counter()
+
+import sys
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder prediction (stąd data_for_training)
+sys.path.append(str(Path(__file__).resolve().parent.parent / "picking_best_set_of_parameters"))   # stąd brier_score.py i BDT_model_for_testing.py
+
+from BDT_model_for_testing import bds_model
+from brier_score import brier_scores
+
+from data_for_training.data_for_training import training_data, validation_data
+
+import numpy as np
+from sklearn.metrics import brier_score_loss
+import lightgbm as lgb
+
+brier_klim, brier_pers, brier_reg, brier_all_param = brier_scores(5)
+
+
+grupa = ['widzialnosc_m', 'tendencje', 'slonce', 'historia', 'wiatr_chmury', 'pogoda_flagi', 'zmiany_temp', 'zmiany_widz', 'zmiany_chmur']
+godziny_wstecz = [2, 1, 0]
+tylko_teraz = ['MC', 'GG', 'KRWR', 'WO6G', 'PPPM', 'POGB', 'PM10', 'CLCM', 'TPTR', 'WLGW', 'FWR', 'NOG']
+
+
+nazwa_cech, X_tr, Y_tr = training_data(5, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+_, X_val, Y_val = validation_data(5, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+
+
+wyniki = []
+for ziarno in [1, 2, 3]:
+    model = bds_model(ziarno)
+    model.fit(X_tr, Y_tr, eval_X=X_val, eval_y=Y_val, eval_metric="binary_logloss",
+            callbacks=[lgb.early_stopping(100, verbose=False)])
+    
+    p = model.predict_proba(X_val)[:, 1]
+    wyniki.append(brier_score_loss(Y_val, p))
+
+brier_best_param = np.mean(wyniki)
+
+
+
+print(f"Brier score for klimatology: {brier_klim}")
+print(f"Brier score for persystantion: {brier_pers}")
+print(f"Brier score for logistic regression: {brier_reg}")
+print(f"Brier score for bds model with all parameters: {brier_all_param}")
+print(f"Brier score for bds model with best parameters and defult hyperparam: {brier_best_param}")
+
+
+# Parametry do definiowania:
+
+num_leavess = [7, 15, 31, 63]
+min_child_sampless = [20, 50, 100, 200, 400]
+subsamples = [0.6, 0.8, 1.0]
+colsample_bytrees = [0.3, 0.5, 0.7, 1.0]
+reg_lambdas = [0, 1, 5, 10] 
+
+
+BSS_tabel = []
+
+for num_leaves in num_leavess:
+    for min_child_samples in min_child_sampless:
+        for subsample in subsamples:
+            for colsample_bytree in colsample_bytrees:
+                for reg_lambda in reg_lambdas:
+                    wyniki = []
+                    for ziarno in [1, 2, 3]:
+                        model = lgb.LGBMClassifier(
+                        # Rodzaj modelu i zadanie
+                            boosting_type="gbdt",   
+                            objective= "binary",       
+                            num_leaves=num_leaves,
+                            min_child_samples=min_child_samples, 
+                            learning_rate=0.01,
+                            subsample=subsample,
+                            subsample_freq=1,
+                            colsample_bytree=colsample_bytree,
+                            reg_lambda=reg_lambda,
+                            n_estimators=5000,        # tylko górny limit, o końcu decyduje early stopping
+                            random_state=ziarno,
+                            verbose=-1,
+                        )
+                        model.fit(X_tr, Y_tr, eval_X=X_val, eval_y=Y_val, eval_metric="binary_logloss",
+                                callbacks=[lgb.early_stopping(100, verbose=False)])
+                        
+                        p = model.predict_proba(X_val)[:, 1]
+                        wyniki.append(brier_score_loss(Y_val, p))
+        
+                    brier = np.mean(wyniki)
+                    BSS = 1 - brier / brier_best_param
+        
+                    BSS_tabel.append([BSS, num_leaves, min_child_samples, subsample, colsample_bytree, reg_lambda])
+        
+                    # zapis po każdej kombinacji, żeby nic nie przepadło
+                    print(f"{len(BSS_tabel)}  {BSS:+.4f}  {num_leaves}  {min_child_samples}  {subsample} {colsample_bytree} {reg_lambda}", flush=True)
+                    with open("wyniki_5h_hiperparametry.csv", "a", encoding="utf-8") as plik:
+                        plik.write(f"{BSS},{num_leaves},{min_child_samples},{subsample},{colsample_bytree},{reg_lambda}\n")
+
+
+koniec = time.perf_counter()
+print(f"Czas: {koniec - start:.2f} s")
