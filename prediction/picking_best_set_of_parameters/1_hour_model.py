@@ -1,5 +1,8 @@
 # W tym pliku weźmiemy sobie modele z folderu models, zrobimy sobie funkcje do testowania, które będą wypluwać wartość BSS i ostatecznie dzięki temu plikowi będziemy mogli ustalic, jaki set parametrów jest najlepszy dla modelu
 
+import time
+start = time.perf_counter()
+
 
 from BDT_model_for_testing import bds_model
 from brier_score import brier_scores
@@ -20,7 +23,7 @@ import lightgbm as lgb
 
 # Teraz będziemy sobie importować różne kombinacje parametrów i dla nich będziemy sprawdzać jak sobie model radzi
 
-brier_klim, brier_pers, brier_reg, brier_all_param = brier_scores()
+brier_klim, brier_pers, brier_reg, brier_all_param = brier_scores(1)
 
 # Opis grup: GRUPY_CECH w data_for_training.py. Cechy z listy "cechy" (WID, TEMP, DEFICYT, ...) model dostaje zawsze,
 # zestaw grup decyduje tylko o tym, które cechy dodatkowe do nich dokładamy.
@@ -132,6 +135,7 @@ print(f"Brier score for bds model with all of parameters: {brier_all_param}")
 '''
 
 
-
+koniec = time.perf_counter()
+print(f"Czas: {koniec - start:.2f} s")
 
 
