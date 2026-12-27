@@ -1,13 +1,13 @@
-# First model, which is responsible for nowcasting fog for 1 hour in the future
-
+# First model, which is responsible for nowcasting fog for 5th hour in the future
 
 import time
 start = time.perf_counter()
 
 import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder prediction (stąd data_for_training)
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))   # folder prediction (stąd data_for_training)
 sys.path.append(str(Path(__file__).resolve().parent.parent / "picking_best_set_of_parameters"))   # stąd brier_score.py i BDT_model_for_testing.py
+FOLDER_WYNIKOW = Path(__file__).resolve().parent.parent   # scripts_searching_for_best_models_settings: tu są wszystkie CSV z wynikami
 
 from BDT_model_for_testing import bds_model
 from brier_score import brier_scores
@@ -18,16 +18,16 @@ import numpy as np
 from sklearn.metrics import brier_score_loss
 import lightgbm as lgb
 
-brier_klim, brier_pers, brier_reg, brier_all_param = brier_scores(1)
+brier_klim, brier_pers, brier_reg, brier_all_param = brier_scores(5)
 
 
-grupa = ['zmiany_temp', 'zmiany_widz', 'zmiany_chmur', 'widzialnosc_m', 'tendencje', 'slonce', 'wiatr_chmury', 'pogoda_flagi', 'historia', 'trend_widzialnosci', 'warunki_mgly']
+grupa = ['widzialnosc_m', 'tendencje', 'slonce', 'historia', 'wiatr_chmury', 'pogoda_flagi', 'zmiany_temp', 'zmiany_widz', 'zmiany_chmur']
 godziny_wstecz = [2, 1, 0]
-tylko_teraz = ['MC', 'GG']
+tylko_teraz = ['MC', 'GG', 'KRWR', 'WO6G', 'PPPM', 'POGB', 'PM10', 'CLCM', 'TPTR', 'WLGW', 'FWR', 'NOG']
 
 
-nazwa_cech, X_tr, Y_tr = training_data(1, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
-_, X_val, Y_val = validation_data(1, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+nazwa_cech, X_tr, Y_tr = training_data(5, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+_, X_val, Y_val = validation_data(5, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
 
 
 wyniki = []
@@ -96,7 +96,7 @@ for num_leaves in num_leavess:
         
                     # zapis po każdej kombinacji, żeby nic nie przepadło
                     print(f"{len(BSS_tabel)}  {BSS:+.4f}  {num_leaves}  {min_child_samples}  {subsample} {colsample_bytree} {reg_lambda}", flush=True)
-                    with open("wyniki_1h_hiperparametry.csv", "a", encoding="utf-8") as plik:
+                    with open(FOLDER_WYNIKOW / "wyniki_5h_hiperparametry.csv", "a", encoding="utf-8") as plik:
                         plik.write(f"{BSS},{num_leaves},{min_child_samples},{subsample},{colsample_bytree},{reg_lambda}\n")
 
 

@@ -8,7 +8,8 @@ from BDT_model_for_testing import multi_output_bdt_model
 import os
 import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder projektu
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))   # folder prediction (stąd data_for_training)
+FOLDER_WYNIKOW = Path(__file__).resolve().parent.parent   # scripts_searching_for_best_models_settings: tu są wszystkie CSV z wynikami
 
 from data_for_training.data_for_training import training_data, validation_data, test_data, GRUPY_CECH
 
@@ -105,7 +106,7 @@ for tylko_teraz in zestawy_tylko_teraz:
 
 # Wznawianie: kombinacje już zapisane w wyniki_multi_hour.csv pomijamy, więc przerwany skrypt można po prostu uruchomić ponownie.
 # Wiersz pliku: Mean_BSS;BSS_1h;…;BSS_5h;godziny_wstecz;grupy;tylko_teraz – kombinację opisują trzy ostatnie pola.
-PLIK_WYNIKOW = "wyniki_multi_hour.csv"
+PLIK_WYNIKOW = FOLDER_WYNIKOW / "wyniki_multi_hour.csv"
 zrobione = set()
 if os.path.exists(PLIK_WYNIKOW):
     with open(PLIK_WYNIKOW, encoding="utf-8") as plik:

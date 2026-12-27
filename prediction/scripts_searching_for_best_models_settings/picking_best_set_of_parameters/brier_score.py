@@ -8,7 +8,7 @@ from BDT_model_for_testing import bds_model
 
 import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder projektu
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))   # folder prediction (stąd data_for_training)
 
 from data_for_training.data_for_training import training_data, validation_data, test_data
 

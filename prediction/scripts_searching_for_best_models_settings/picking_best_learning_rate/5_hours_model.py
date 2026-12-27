@@ -6,8 +6,9 @@ start = time.perf_counter()
 
 import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder prediction (stąd data_for_training)
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))   # folder prediction (stąd data_for_training)
 sys.path.append(str(Path(__file__).resolve().parent.parent / "picking_best_set_of_parameters"))   # stąd brier_score.py i BDT_model_for_testing.py
+FOLDER_WYNIKOW = Path(__file__).resolve().parent.parent   # scripts_searching_for_best_models_settings: tu są wszystkie CSV z wynikami
 
 from BDT_model_for_testing import bds_model
 from brier_score import brier_scores
@@ -18,16 +19,16 @@ import numpy as np
 from sklearn.metrics import brier_score_loss
 import lightgbm as lgb
 
-brier_klim, brier_pers, brier_reg, brier_all_param = brier_scores(4)
+brier_klim, brier_pers, brier_reg, brier_all_param = brier_scores(5)
 
 
 grupa = ['widzialnosc_m', 'tendencje', 'slonce', 'historia', 'wiatr_chmury', 'pogoda_flagi', 'zmiany_temp', 'zmiany_widz', 'zmiany_chmur']
-godziny_wstecz = [1, 0]
+godziny_wstecz = [2, 1, 0]
 tylko_teraz = ['MC', 'GG', 'KRWR', 'WO6G', 'PPPM', 'POGB', 'PM10', 'CLCM', 'TPTR', 'WLGW', 'FWR', 'NOG']
 
 
-nazwa_cech, X_tr, Y_tr = training_data(4, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
-_, X_val, Y_val = validation_data(4, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+nazwa_cech, X_tr, Y_tr = training_data(5, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+_, X_val, Y_val = validation_data(5, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
 
 
 wyniki = []
@@ -48,13 +49,13 @@ for ziarno in [1, 2, 3, 4, 5]:
     # Rodzaj modelu i zadanie
         boosting_type="gbdt",   
         objective= "binary",       
-        num_leaves=63,
-        min_child_samples=20, 
+        num_leaves=31,
+        min_child_samples=200, 
         learning_rate=0.01,
-        subsample=0.8,
+        subsample=1.0,
         subsample_freq=1,
         colsample_bytree=0.3,
-        reg_lambda=5,
+        reg_lambda=0,
         n_estimators=5000,        # tylko górny limit, o końcu decyduje early stopping
         random_state=ziarno,
         verbose=-1,
@@ -86,13 +87,13 @@ for learning_rate in learning_rates:
         # Rodzaj modelu i zadanie
             boosting_type="gbdt",   
             objective= "binary",       
-            num_leaves=63,
-            min_child_samples=20, 
+            num_leaves=31,
+            min_child_samples=200, 
             learning_rate=learning_rate,
-            subsample=0.8,
+            subsample=1.0,
             subsample_freq=1,
             colsample_bytree=0.3,
-            reg_lambda=5,
+            reg_lambda=0,
             n_estimators= int(200 / learning_rate),        # tylko górny limit, o końcu decyduje early stopping
             random_state=ziarno,
             verbose=-1,
@@ -112,7 +113,7 @@ for learning_rate in learning_rates:
 
     
     print(f"{len(BSS_tabel)}  {BSS:+.4f}  {learning_rate}  drzewa {np.mean(drzewa):.0f} (max {max(drzewa)}, limit {int(200 / learning_rate)})", flush=True)
-    with open("wyniki_4h_learning_rate.csv", "a", encoding="utf-8") as plik:
+    with open(FOLDER_WYNIKOW / "wyniki_5h_learning_rate.csv", "a", encoding="utf-8") as plik:
         plik.write(f"{BSS},{learning_rate},{np.mean(drzewa)},{max(drzewa)}\n")
 
 
