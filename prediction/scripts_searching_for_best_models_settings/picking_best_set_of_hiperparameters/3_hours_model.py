@@ -5,8 +5,9 @@ start = time.perf_counter()
 
 import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder prediction (stąd data_for_training)
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))   # folder prediction (stąd data_for_training)
 sys.path.append(str(Path(__file__).resolve().parent.parent / "picking_best_set_of_parameters"))   # stąd brier_score.py i BDT_model_for_testing.py
+FOLDER_WYNIKOW = Path(__file__).resolve().parent.parent   # scripts_searching_for_best_models_settings: tu są wszystkie CSV z wynikami
 
 from BDT_model_for_testing import bds_model
 from brier_score import brier_scores
@@ -95,7 +96,7 @@ for num_leaves in num_leavess:
         
                     # zapis po każdej kombinacji, żeby nic nie przepadło
                     print(f"{len(BSS_tabel)}  {BSS:+.4f}  {num_leaves}  {min_child_samples}  {subsample} {colsample_bytree} {reg_lambda}", flush=True)
-                    with open("wyniki_3h_hiperparametry.csv", "a", encoding="utf-8") as plik:
+                    with open(FOLDER_WYNIKOW / "wyniki_3h_hiperparametry.csv", "a", encoding="utf-8") as plik:
                         plik.write(f"{BSS},{num_leaves},{min_child_samples},{subsample},{colsample_bytree},{reg_lambda}\n")
 
 

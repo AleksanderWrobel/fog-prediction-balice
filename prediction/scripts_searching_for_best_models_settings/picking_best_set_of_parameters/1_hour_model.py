@@ -9,7 +9,8 @@ from brier_score import brier_scores
 
 import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder projektu
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))   # folder prediction (stąd data_for_training)
+FOLDER_WYNIKOW = Path(__file__).resolve().parent.parent   # scripts_searching_for_best_models_settings: tu są wszystkie CSV z wynikami
 
 from data_for_training.data_for_training import training_data, validation_data, test_data, GRUPY_CECH
 
@@ -23,7 +24,7 @@ import lightgbm as lgb
 
 # Teraz będziemy sobie importować różne kombinacje parametrów i dla nich będziemy sprawdzać jak sobie model radzi
 
-brier_klim, brier_pers, brier_reg, brier_all_param = brier_scores(3)
+brier_klim, brier_pers, brier_reg, brier_all_param = brier_scores(1)
 
 # Opis grup: GRUPY_CECH w data_for_training.py. Cechy z listy "cechy" (WID, TEMP, DEFICYT, ...) model dostaje zawsze,
 # zestaw grup decyduje tylko o tym, które cechy dodatkowe do nich dokładamy.
@@ -98,8 +99,8 @@ for tylko_teraz in zestawy_tylko_teraz:
             if godziny_wstecz == [0] and tylko_teraz != []:
                 continue
 
-            nazwa_cech, X_tr, Y_tr = training_data(3, grupy = grupy, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
-            _, X_val, Y_val = validation_data(3, grupy = grupy, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+            nazwa_cech, X_tr, Y_tr = training_data(1, grupy = grupy, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+            _, X_val, Y_val = validation_data(1, grupy = grupy, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
 
 
             wyniki = []
@@ -118,7 +119,7 @@ for tylko_teraz in zestawy_tylko_teraz:
 
             # zapis po każdej kombinacji, żeby nic nie przepadło
             print(f"{len(BSS_tabel)}  {BSS:+.4f}  {godziny_wstecz}  {grupy}  {tylko_teraz}", flush=True)
-            with open("wyniki_3h.csv", "a", encoding="utf-8") as plik:
+            with open(FOLDER_WYNIKOW / "wyniki_1h.csv", "a", encoding="utf-8") as plik:
                 plik.write(f"{BSS};{godziny_wstecz};{grupy};{tylko_teraz}\n")
 
 

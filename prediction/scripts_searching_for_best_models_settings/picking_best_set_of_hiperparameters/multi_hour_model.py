@@ -6,8 +6,9 @@ start = time.perf_counter()
 import os
 import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder prediction (stąd data_for_training)
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))   # folder prediction (stąd data_for_training)
 sys.path.append(str(Path(__file__).resolve().parent.parent / "picking_best_set_of_parameters"))   # stąd brier_score.py i BDT_model_for_testing.py
+FOLDER_WYNIKOW = Path(__file__).resolve().parent.parent   # scripts_searching_for_best_models_settings: tu są wszystkie CSV z wynikami
 
 from BDT_model_for_testing import multi_output_bdt_model
 
@@ -60,7 +61,7 @@ reg_lambdas = [0, 1, 10, 30]
 
 # Wznawianie: kombinacje już zapisane w pliku pomijamy, więc przerwany skrypt można po prostu uruchomić ponownie.
 # Wiersz pliku: Mean_BSS;BSS_1h;…;BSS_5h;max_leaves;min_child_weight;subsample;colsample_bytree;reg_lambda – kombinację opisuje 5 ostatnich pól.
-PLIK_WYNIKOW = "wyniki_multi_hour_hiperparametry.csv"
+PLIK_WYNIKOW = FOLDER_WYNIKOW / "wyniki_multi_hour_hiperparametry.csv"
 zrobione = set()
 if os.path.exists(PLIK_WYNIKOW):
     with open(PLIK_WYNIKOW, encoding="utf-8") as plik:
