@@ -14,9 +14,9 @@ from BDT_model_for_testing import multi_output_bdt_model
 
 
 # tutaj trzeba wybrać najlepszy zestaw, który wyszedł
-grupa = []
-godziny_wstecz = []
-tylko_teraz = []
+grupa = ['widzialnosc_m', 'tendencje', 'slonce', 'historia', 'trend_widzialnosci']   # wpisane automatycznie: najlepszy zestaw z wyniki_multi_hour.csv, Mean_BSS = +0.0313
+godziny_wstecz = [1, 0]   # wpisane automatycznie: najlepszy zestaw z wyniki_multi_hour.csv, Mean_BSS = +0.0313
+tylko_teraz = []   # wpisane automatycznie: najlepszy zestaw z wyniki_multi_hour.csv, Mean_BSS = +0.0313
 
 # Pusty zestaw godzin wstecz oznacza zero kolumn w X – trzeba najpierw wpisać zwycięzcę kampanii cech (wyniki_multi_hour.csv)
 if not godziny_wstecz:
