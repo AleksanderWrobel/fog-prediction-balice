@@ -1,100 +1,49 @@
-# training file
+# First model, which is responsible for nowcasting fog for 1 hour in the future
 
-
-import time
-start = time.perf_counter()
 
 import sys
 from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder projektu
-
-from data_for_training.data_for_training import training_data, validation_data, test_data
-from models.model_1 import model
-
-import numpy as np
 import lightgbm as lgb
-from sklearn.metrics import brier_score_loss, average_precision_score
+from sklearn.metrics import brier_score_loss
+import numpy as np
 
-df_training = training_data(1)
-df_validation = validation_data(1)
-df_testing = test_data(1)
+sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder prediction (stąd data_for_training)
 
-
-
-
+from models.model_1 import model
+from data_for_training.data_for_training import training_data, validation_data, test_data
 
 
-# Tutaj będziemy trenować model i przeprowadzać jego validację
-# Nazwy cech model bierze z nazw kolumn tabeli X (data_for_training zwraca DataFrame), więc nie podajemy feature_name.
-model.fit(
-    df_training[1], df_training[2],
-    eval_X=df_validation[1], eval_y=df_validation[2],          # na tym model sprawdza się po każdym drzewie
-    eval_metric="binary_logloss",
-    callbacks=[lgb.early_stopping(50),   # stop, jeśli przez 50 drzew wynik na walidacji się nie poprawił
-            lgb.log_evaluation(50)], # co 50 drzew wypisz postęp
-)
-print("\nNajlepsza liczba drzew:", model.best_iteration_)
+grupa = ['zmiany_temp', 'zmiany_widz', 'zmiany_chmur', 'widzialnosc_m', 'tendencje', 'slonce', 'wiatr_chmury', 'pogoda_flagi', 'historia', 'trend_widzialnosci', 'warunki_mgly']
+godziny_wstecz = [2, 1, 0]
+tylko_teraz = ['MC', 'GG']
 
- 
+nazwa_cech, X_tr, Y_tr = training_data(1, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+_, X_val, Y_val = validation_data(1, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
+_, X_test, Y_test = test_data(1, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
 
-# =====================================================================================
-#  OCENA MODELU
-# =====================================================================================
-# Przy dobieraniu parametrów patrzymy TYLKO na walidację. Zbiór testowy to egzamin końcowy:
-# liczymy go raz, gdy parametry są już ustalone. Gdybyśmy wybierali parametry po wyniku testu,
-# dopasowalibyśmy je do akurat tych dwóch zim i wynik testu byłby zbyt optymistyczny.
-OCENA_NA_TESCIE = False      # przełącz na True dopiero na sam koniec, dla ostatecznej wersji modelu
+def best_model_Brier(zwroc_prognozy=False):
+    # zwroc_prognozy=True: oprócz średniego Briera zwraca też prawdopodobieństwa mgły każdego ziarna
+    # na walidacji i na teście (potrzebne np. do sprawdzania, jak często model przewiduje powstanie mgły)
 
-if OCENA_NA_TESCIE:
-    nazwa_zbioru, X_ocena, y_ocena = "TEST", df_testing[1], df_testing[2]
-else:
-    nazwa_zbioru, X_ocena, y_ocena = "WALIDACJA", df_validation[1], df_validation[2]
+    seeds = [i for i in range(10)]
 
-p = model.predict_proba(X_ocena)[:, 1]      # kolumna 1 = P(mgła); kolumna 0 = P(brak mgły) = 1 − p
+    wyniki = []
+    prognozy_val = []       # lista 10 tablic: P(mgła) na walidacji dla każdego ziarna
+    prognozy_test = []      # lista 10 tablic: P(mgła) na teście dla każdego ziarna
 
+    for seed in seeds:
+        m = model(seed)
 
-# Punkty odniesienia (prognozy "bez modelu"). Oba liczone WYŁĄCZNIE z danych treningowych –
-# prognoza nie może znać średniej z okresu, który przewiduje.
-#
-# 1. Klimatologia: zawsze to samo prawdopodobieństwo = odsetek godzin z mgłą w treningu (ok. 4,8%).
-p_klim = np.full(len(y_ocena), df_training[2].mean())
+        m.fit(X_tr, Y_tr, eval_X=X_val, eval_y=Y_val, eval_metric="binary_logloss", callbacks=[lgb.early_stopping(333, verbose=False)])
 
-# 2. Persystencja: "za godzinę będzie tak jak teraz". W wersji probabilistycznej:
-#    jeśli teraz jest mgła (0-WID <= 3) -> P(mgła) = jak często w treningu mgła po mgle się utrzymywała (ok. 80%),
-#    jeśli teraz nie ma mgły            -> P(mgła) = jak często w treningu mgła powstawała z niczego (ok. 1%).
-#    Przy +1 h to bardzo mocny przeciwnik: mgła trwa średnio kilka godzin, więc persystencja myli się
-#    tylko przy powstawaniu i zanikaniu mgły. Model jest coś wart dopiero wtedy, gdy ją pokonuje.
-mgla_teraz_tr = df_training[1]["0-WID"] <= 3
-mgla_teraz    = X_ocena["0-WID"] <= 3
-p_pers = np.where(mgla_teraz, df_training[2][mgla_teraz_tr].mean(), df_training[2][~mgla_teraz_tr].mean())
+        p = m.predict_proba(X_test)[:, 1]
+        wyniki.append(brier_score_loss(Y_test, p))
 
-brier_model = brier_score_loss(y_ocena, p)
-brier_klim  = brier_score_loss(y_ocena, p_klim)
-brier_pers  = brier_score_loss(y_ocena, p_pers)
+        if zwroc_prognozy:
+            prognozy_val.append(m.predict_proba(X_val)[:, 1])
+            prognozy_test.append(p)
 
-
-# Brier Skill Score = o ile procent model zmniejsza błąd względem punktu odniesienia (0 = tak samo, 1 = idealnie).
-print(f"\nOcena na zbiorze: {nazwa_zbioru}  ({len(y_ocena)} próbek, mgła w {y_ocena.mean():.1%} z nich)")
-print("Brier - model:        ", round(brier_model, 4))
-print("Brier - persystencja: ", round(brier_pers, 4))
-print("Brier - klimatologia: ", round(brier_klim, 4))
-print(f"BSS vs persystencja:   {1 - brier_model / brier_pers:.3f}")
-print(f"BSS vs klimatologia:   {1 - brier_model / brier_klim:.3f}")
-print("PR-AUC - model:       ", round(average_precision_score(y_ocena, p), 3))
-print("PR-AUC - losowo:      ", round(y_ocena.mean(), 3))
-
-print()
-
-
-waznosc = model.booster_.feature_importance("gain")
-for nazwa, w in sorted(zip(model.feature_name_, waznosc), key=lambda para: -para[1]):
-    print(f"{nazwa:10s} {w:8.0f}")
-
-
-
-
-
-koniec = time.perf_counter()
-print(f"Czas: {koniec - start:.2f} s")
-
+    if zwroc_prognozy:
+        return np.mean(wyniki), prognozy_val, prognozy_test
+    return np.mean(wyniki)
 
