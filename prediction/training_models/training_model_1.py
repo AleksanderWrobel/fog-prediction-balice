@@ -21,15 +21,16 @@ nazwa_cech, X_tr, Y_tr = training_data(1, grupy = grupa, godziny_wstecz = godzin
 _, X_val, Y_val = validation_data(1, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
 _, X_test, Y_test = test_data(1, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
 
-def best_model_Brier(zwroc_prognozy=False):
+def best_model_Brier():
     # zwroc_prognozy=True: oprócz średniego Briera zwraca też prawdopodobieństwa mgły każdego ziarna
     # na walidacji i na teście (potrzebne np. do sprawdzania, jak często model przewiduje powstanie mgły)
 
     seeds = [i for i in range(10)]
 
     wyniki = []
-    prognozy_val = []       # lista 10 tablic: P(mgła) na walidacji dla każdego ziarna
-    prognozy_test = []      # lista 10 tablic: P(mgła) na teście dla każdego ziarna
+    p_values = np.zeros(len(Y_test))
+
+    p_val_values = np.zeros(len(Y_val))          
 
     for seed in seeds:
         m = model(seed)
@@ -38,12 +39,13 @@ def best_model_Brier(zwroc_prognozy=False):
 
         p = m.predict_proba(X_test)[:, 1]
         wyniki.append(brier_score_loss(Y_test, p))
+        p_values += p
 
-        if zwroc_prognozy:
-            prognozy_val.append(m.predict_proba(X_val)[:, 1])
-            prognozy_test.append(p)
+        p_val_values += m.predict_proba(X_val)[:, 1]   
 
-    if zwroc_prognozy:
-        return np.mean(wyniki), prognozy_val, prognozy_test
-    return np.mean(wyniki)
+    p_mean_test = p_values / len(seeds)
+
+    p_val_mean = p_val_values / len(seeds)
+
+    return np.mean(wyniki), p_mean_test, Y_test, p_val_mean, Y_val
 
