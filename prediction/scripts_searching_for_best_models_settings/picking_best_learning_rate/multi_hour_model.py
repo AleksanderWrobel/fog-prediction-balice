@@ -18,11 +18,11 @@ tylko_teraz = []   # wpisane automatycznie: najlepszy zestaw z wyniki_multi_hour
 # Najlepsze hiperparametry z wyniki_multi_hour_hiperparametry.csv. Wpisane RAZ i używane zarówno w modelu odniesienia,
 # jak i w pętli po learning rate, żeby oba na pewno miały te same ustawienia.
 HP = dict(
-    max_leaves = ?,
-    min_child_weight = ?,
-    subsample = ?,
-    colsample_bytree = ?,
-    reg_lambda = ?,
+    max_leaves = 31,   # wpisane automatycznie: najlepsze z wyniki_multi_hour_hiperparametry.csv, Mean_BSS = +0.0041
+    min_child_weight = 1,   # wpisane automatycznie: najlepsze z wyniki_multi_hour_hiperparametry.csv, Mean_BSS = +0.0041
+    subsample = 1.0,   # wpisane automatycznie: najlepsze z wyniki_multi_hour_hiperparametry.csv, Mean_BSS = +0.0041
+    colsample_bytree = 0.2,   # wpisane automatycznie: najlepsze z wyniki_multi_hour_hiperparametry.csv, Mean_BSS = +0.0041
+    reg_lambda = 30,   # wpisane automatycznie: najlepsze z wyniki_multi_hour_hiperparametry.csv, Mean_BSS = +0.0041
 )
 
 # Pusty zestaw godzin wstecz oznacza zero kolumn w X – trzeba najpierw wpisać zwycięzcę kampanii cech (wyniki_multi_hour.csv)

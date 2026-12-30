@@ -22,10 +22,15 @@ _, X_val, Y_val = validation_data(5, grupy = grupa, godziny_wstecz = godziny_wst
 _, X_test, Y_test = test_data(5, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
 
 def best_model_Brier():
+    # Zwraca: średni Brier z 10 ziaren, P(mgła) uśrednione po ziarnach dla testu i Y_test,
+    # oraz to samo dla walidacji (potrzebne do wyboru progu ostrzeżenia)
 
     seeds = [i for i in range(10)]
     
     wyniki = []
+    p_values = np.zeros(len(Y_test))
+
+    p_val_values = np.zeros(len(Y_val))
 
     for seed in seeds:
         m = model(seed)
@@ -34,5 +39,12 @@ def best_model_Brier():
 
         p = m.predict_proba(X_test)[:, 1]
         wyniki.append(brier_score_loss(Y_test, p))
+        p_values += p
 
-    return np.mean(wyniki)
+        p_val_values += m.predict_proba(X_val)[:, 1]
+
+    p_mean_test = p_values / len(seeds)
+
+    p_val_mean = p_val_values / len(seeds)
+
+    return np.mean(wyniki), p_mean_test, Y_test, p_val_mean, Y_val
