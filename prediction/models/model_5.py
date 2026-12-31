@@ -1,8 +1,8 @@
-# Fifth model, which is responsible for nowcasting fog for 5 hour in the future
+# Fifth model, which is responsible for nowcasting fog 5 hours ahead
 
 import lightgbm as lgb
 
-# Parametry do definiowania:
+# Parameters to define:
 
 def model(seed):
     return lgb.LGBMClassifier(

@@ -1,8 +1,8 @@
-# First model, which is responsible for nowcasting fog for 1 hour in the future
+# First model, which is responsible for nowcasting fog 1 hour ahead
 
 import lightgbm as lgb
 
-# Parametry do definiowania:
+# Parameters to define:
 
 def model(seed):
     return lgb.LGBMClassifier(
