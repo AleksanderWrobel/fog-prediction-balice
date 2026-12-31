@@ -1,4 +1,4 @@
-# First model, which is responsible for nowcasting fog for 1 hour in the future
+# First model, which is responsible for nowcasting fog 1 hour ahead
 
 
 import sys
@@ -7,7 +7,7 @@ import lightgbm as lgb
 from sklearn.metrics import brier_score_loss
 import numpy as np
 
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder prediction (stąd data_for_training)
+sys.path.append(str(Path(__file__).resolve().parent.parent))   # prediction folder (for data_for_training)
 
 from models.model_1 import model
 from data_for_training.data_for_training import training_data, validation_data, test_data
@@ -22,8 +22,8 @@ _, X_val, Y_val = validation_data(1, grupy = grupa, godziny_wstecz = godziny_wst
 _, X_test, Y_test = test_data(1, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
 
 def best_model_Brier():
-    # zwroc_prognozy=True: oprócz średniego Briera zwraca też prawdopodobieństwa mgły każdego ziarna
-    # na walidacji i na teście (potrzebne np. do sprawdzania, jak często model przewiduje powstanie mgły)
+    # Returns: mean Brier score of 10 seeds, P(fog) averaged over the seeds for the test, and Y_test,
+    # and the same for validation (needed to choose the warning threshold)
 
     seeds = [i for i in range(10)]
 

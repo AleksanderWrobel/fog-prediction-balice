@@ -10,6 +10,7 @@ raw_data/
 # Python
 __pycache__/
 *.pyc
+.ipynb_checkpoints/
 
 # Sekrety (hasła, tokeny), gdyby kiedyś pojawiły się w projekcie
 .env
@@ -19,3 +20,7 @@ __pycache__/
 .stignore
 .stversions/
 *.sync-conflict-*
+
+# Lokalne ustawienia edytora i narzędzi
+.vscode/
+.claude/

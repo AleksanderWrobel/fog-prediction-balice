@@ -1,4 +1,4 @@
-# Fourth model, which is responsible for nowcasting fog for 4 hour in the future
+# Fourth model, which is responsible for nowcasting fog 4 hours ahead
 
 
 import sys
@@ -7,7 +7,7 @@ import lightgbm as lgb
 from sklearn.metrics import brier_score_loss
 import numpy as np
 
-sys.path.append(str(Path(__file__).resolve().parent.parent))   # folder prediction (stąd data_for_training)
+sys.path.append(str(Path(__file__).resolve().parent.parent))   # prediction folder (for data_for_training)
 
 from models.model_4 import model
 from data_for_training.data_for_training import training_data, validation_data, test_data
@@ -22,8 +22,8 @@ _, X_val, Y_val = validation_data(4, grupy = grupa, godziny_wstecz = godziny_wst
 _, X_test, Y_test = test_data(4, grupy = grupa, godziny_wstecz = godziny_wstecz, tylko_teraz = tylko_teraz)
 
 def best_model_Brier():
-    # Zwraca: średni Brier z 10 ziaren, P(mgła) uśrednione po ziarnach dla testu i Y_test,
-    # oraz to samo dla walidacji (potrzebne do wyboru progu ostrzeżenia)
+    # Returns: mean Brier score of 10 seeds, P(fog) averaged over the seeds for the test, and Y_test,
+    # and the same for validation (needed to choose the warning threshold)
 
     seeds = [i for i in range(10)]
     

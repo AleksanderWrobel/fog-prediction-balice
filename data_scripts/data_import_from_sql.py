@@ -1,285 +1,285 @@
 # =====================================================================================
-#  OPIS DANYCH UŻYWANYCH W PROJEKCIE
-#  Źródło 1: IMGW-PIB, dane terminowe SYNOP, stacja Kraków-Balice (kod 12566),
-#  pliki raw_data/IMGW_PIB_dane_terminowe_SYNOP/s_t_566_*.csv (bez nagłówka, kodowanie cp1250).
-#  Pełny opis wszystkich 107 kolumn pliku CSV: raw_data/IMGW_PIB_dane_terminowe_SYNOP/s_t_format.txt.
-#  Źródło 2: GIOŚ, bank danych pomiarowych – godzinowe stężenia PM10 w Krakowie,
-#  pliki raw_data/GIOŚ_PM10/RRRR_PM10_1g.xlsx (tabela GIOS_PM10 w bazie, skrypt import_GIOS_to_sql.py).
+#  DESCRIPTION OF THE DATA USED IN THE PROJECT
+#  Source 1: IMGW-PIB, SYNOP observations, station Kraków-Balice (code 12566),
+#  files raw_data/IMGW_PIB_dane_terminowe_SYNOP/s_t_566_*.csv (no header, cp1250 encoding).
+#  Full description of all 107 columns of the CSV file: raw_data/IMGW_PIB_dane_terminowe_SYNOP/s_t_format.txt.
+#  Source 2: GIOŚ, air quality measurement database – hourly PM10 concentrations in Kraków,
+#  files raw_data/GIOŚ_PM10/YYYY_PM10_1g.xlsx (table GIOS_PM10 in the database, script import_GIOS_to_sql.py).
 # =====================================================================================
 #
-# Funkcja data_import() (niżej w tym pliku) zwraca tabelę df z 86 kolumnami, lata 2001–2025, co 1 h:
-#   - kolumny 1–16 pochodzą z plików CSV IMGW (tabela IMGW w bazie, schema.sql),
-#   - kolumny 17–22 wylicza baza (widok IMGW_cechy w schema.sql),
-#   - kolumny 23–25 dodaje funkcja data_import() podczas czyszczenia danych,
-#   - kolumna 26 pochodzi z GIOŚ (tabela GIOS_PM10, dołączana w widoku IMGW_cechy),
-#   - kolumna 27 (WIDO) pochodzi z plików CSV IMGW,
-#   - kolumny 28–86 wylicza baza (widok IMGW_cechy w schema.sql).
+# The function data_import() (below in this file) returns a table df with 86 columns, years 2001–2025, every 1 h:
+#   - columns 1–16 come from the IMGW CSV files (table IMGW in the database, schema.sql),
+#   - columns 17–22 are calculated by the database (view IMGW_cechy in schema.sql),
+#   - columns 23–25 are added by the function data_import() while cleaning the data,
+#   - column 26 comes from GIOŚ (table GIOS_PM10, joined in the view IMGW_cechy),
+#   - column 27 (WIDO) comes from the IMGW CSV files,
+#   - columns 28–86 are calculated by the database (view IMGW_cechy in schema.sql).
 #
-# Nr kolumny = numer kolumny w plikach s_t_566_*.csv liczony OD 0, tak jak indeks w pandas
-#              (df.iloc[:, nr]). W Excelu kolumna ma numer o 1 większy (A = 1).
-# Status     = kolumna ze statusem pomiaru: "8" = brak pomiaru (-> NULL w bazie),
-#              "9" = brak zjawiska (np. brak opadu -> 0), pusty = pomiar poprawny; "-" = pole nie ma statusu.
+# Column no. = column number in the files s_t_566_*.csv counted FROM 0, like the index in pandas
+#              (df.iloc[:, no]). In Excel the column number is larger by 1 (A = 1).
+# Status     = column with the measurement status: "8" = no measurement (-> NULL in the database),
+#              "9" = no phenomenon (e.g. no precipitation -> 0), empty = correct measurement; "-" = the field has no status.
 #
-#  KOLUMNY Z PLIKÓW CSV IMGW
-#  Lp. | Parametr                              | Skrót | Nr kolumny | Status (nr kolumny)
+#  COLUMNS FROM THE IMGW CSV FILES
+#  No. | Parameter                             | Name  | Column no. | Status (column no.)
 #  ----+---------------------------------------+-------+------------+--------------------
-#   1. | Rok                                   | ROK   |   2        | -
-#   2. | Miesiąc                               | MC    |   3        | -
-#   3. | Dzień                                 | DZ    |   4        | -
-#   4. | Godzina (UTC)                         | GG    |   5        | -
-#   5. | Widzialność [kod]                     | WID   |  15        | WWID   (16)
-#   6. | Pogoda bieżąca                        | POGB  |  52        | -
-#   7. | Temperatura powietrza                 | TEMP  |  29        | WTEMP  (30)
-#   8. | Temperatura punktu rosy               | TPTR  |  39        | WTPTR  (40)
-#   9. | Wilgotność względna                   | WLGW  |  37        | WWLGW  (38)
-#  10. | Prędkość wiatru                       | FWR   |  25        | WFWR   (26)
-#  11. | Kierunek wiatru                       | KRWR  |  23        | WKRWR  (24)
-#  12. | Zachmurzenie ogólne                   | NOG   |  21        | WNOG   (22)
-#  13. | Zachmurzenie niskie                   | CLCM  |  54        | WCLCM  (55)
-#  14. | Wysokość podstawy chmur [kod]         | HPOD  |   6        | WHPOD  (7)
-#  15. | Ciśnienie na poziomie morza           | PPPM  |  43        | WPPPM  (44)
-#  16. | Opad za 6 godzin                      | WO6G  |  48        | WWO6G  (49)
+#   1. | Year                                  | ROK   |   2        | -
+#   2. | Month                                 | MC    |   3        | -
+#   3. | Day                                   | DZ    |   4        | -
+#   4. | Hour (UTC)                            | GG    |   5        | -
+#   5. | Visibility [code]                     | WID   |  15        | WWID   (16)
+#   6. | Present weather                       | POGB  |  52        | -
+#   7. | Air temperature                       | TEMP  |  29        | WTEMP  (30)
+#   8. | Dew point temperature                 | TPTR  |  39        | WTPTR  (40)
+#   9. | Relative humidity                     | WLGW  |  37        | WWLGW  (38)
+#  10. | Wind speed                            | FWR   |  25        | WFWR   (26)
+#  11. | Wind direction                        | KRWR  |  23        | WKRWR  (24)
+#  12. | Total cloud cover                     | NOG   |  21        | WNOG   (22)
+#  13. | Low cloud cover                       | CLCM  |  54        | WCLCM  (55)
+#  14. | Cloud base height [code]              | HPOD  |   6        | WHPOD  (7)
+#  15. | Sea level pressure                    | PPPM  |  43        | WPPPM  (44)
+#  16. | Precipitation in 6 hours              | WO6G  |  48        | WWO6G  (49)
 #
-#  KOLUMNY WYLICZANE (nie ma ich w plikach CSV)
-#  Lp. | Parametr                              | Skrót              | Skąd się bierze
+#  CALCULATED COLUMNS (not in the CSV files)
+#  No. | Parameter                             | Name               | Where it comes from
 #  ----+---------------------------------------+--------------------+-----------------------------
-#  17. | Deficyt punktu rosy                   | DEFICYT            | widok IMGW_cechy (schema.sql)
-#  18. | Zmiana temperatury za 3 h             | DT_3H              | widok IMGW_cechy (schema.sql)
-#  19. | Zmiana temperatury za 1 h             | DT_1H              | widok IMGW_cechy (schema.sql)
-#  20. | Zmiana deficytu punktu rosy za 2 h    | D_DEFICYT_2H       | widok IMGW_cechy (schema.sql)
-#  21. | Zmiana kodu widzialności za 1 h       | DWID_1H            | widok IMGW_cechy (schema.sql)
-#  22. | Zmiana kodu widzialności za 3 h       | DWID_3H            | widok IMGW_cechy (schema.sql)
-#  23. | Niebo niewidoczne (flaga 0/1)         | NIEBO_NIEWIDOCZNE  | funkcja data_import()
-#  24. | Zmiana zachmurzenia ogólnego za 1 h   | D_NOG_1H           | funkcja data_import()
-#  25. | Zmiana kodu podstawy chmur za 1 h     | D_HPOD_1H          | funkcja data_import()
+#  17. | Dew point deficit                     | DEFICYT            | view IMGW_cechy (schema.sql)
+#  18. | Temperature change in 3 h             | DT_3H              | view IMGW_cechy (schema.sql)
+#  19. | Temperature change in 1 h             | DT_1H              | view IMGW_cechy (schema.sql)
+#  20. | Change of dew point deficit in 2 h    | D_DEFICYT_2H       | view IMGW_cechy (schema.sql)
+#  21. | Change of visibility code in 1 h      | DWID_1H            | view IMGW_cechy (schema.sql)
+#  22. | Change of visibility code in 3 h      | DWID_3H            | view IMGW_cechy (schema.sql)
+#  23. | Sky not visible (flag 0/1)            | NIEBO_NIEWIDOCZNE  | function data_import()
+#  24. | Change of total cloud cover in 1 h    | D_NOG_1H           | function data_import()
+#  25. | Change of cloud base code in 1 h      | D_HPOD_1H          | function data_import()
 #
-#  KOLUMNY Z GIOŚ (inne źródło niż IMGW, osobna tabela w bazie)
-#  Lp. | Parametr                              | Skrót | Skąd się bierze
+#  COLUMNS FROM GIOŚ (a different source than IMGW, a separate table in the database)
+#  No. | Parameter                             | Name  | Where it comes from
 #  ----+---------------------------------------+-------+------------------------------------------------
-#  26. | Stężenie pyłu PM10                    | PM10  | tabela GIOS_PM10 (import_GIOS_to_sql.py),
-#      |                                       |       | dołączana w widoku IMGW_cechy (schema.sql)
+#  26. | PM10 concentration                    | PM10  | table GIOS_PM10 (import_GIOS_to_sql.py),
+#      |                                       |       | joined in the view IMGW_cechy (schema.sql)
 #
-#  KOLUMNY DODANE PÓŹNIEJ (27–86) – wszystkie liczone w widoku IMGW_cechy (schema.sql), oprócz WIDO z pliku CSV (nr 17, status 18)
-#  Lp.    | Skrót                               | Co to jest
+#  COLUMNS ADDED LATER (27–86) – all calculated in the view IMGW_cechy (schema.sql), except WIDO from the CSV file (no. 17, status 18)
+#  No.    | Name                                | What it is
 #  -------+-------------------------------------+-----------------------------------------------------------------
-#  27.    | WIDO                                | Widzialność operatora [m]; dopiero od 2011 r., wcześniej NaN
-#  28–30. | DTPTR_1H, DTPTR_3H, DTPTR_6H        | Zmiana punktu rosy za 1, 3 i 6 h [°C]; dodatnia = przybywa wilgoci
-#  31–33. | DPPPM_3H, DPPPM_12H, DPPPM_24H      | Zmiana ciśnienia za 3, 12 i 24 h [hPa]; dodatnia = buduje się wyż
-#  34–35. | WIATR_U, WIATR_V                    | Składowe wiatru [m/s]: U > 0 wieje na wschód, V > 0 wieje na północ;
-#         |                                     | cisza = 0, wiatr zmienny (KRWR = 999) = NaN
-#  36.    | WIATR_ZMIENNY                       | Flaga 0/1: kierunek wiatru zmienny (KRWR = 999)
-#  37–39. | WIATR_U_6H, WIATR_V_6H, FWR_6H      | Średnie z 6 ostatnich godzin: U, V i prędkość wiatru [m/s]
-#  40.    | NOG_6H                              | Średnie zachmurzenie z 6 ostatnich godzin [oktanty], NOG 9 liczone jak 8
-#  41–48. | POGB_ZAMGLENIE, POGB_PLYTKA_MGLA,   | Flagi 0/1 z kodu POGB: 10; 11–12;
+#  27.    | WIDO                                | Visibility from the observer [m]; only since 2011, NaN before
+#  28–30. | DTPTR_1H, DTPTR_3H, DTPTR_6H        | Change of the dew point in 1, 3 and 6 h [°C]; positive = more moisture
+#  31–33. | DPPPM_3H, DPPPM_12H, DPPPM_24H      | Change of pressure in 3, 12 and 24 h [hPa]; positive = a high is building up
+#  34–35. | WIATR_U, WIATR_V                    | Wind components [m/s]: U > 0 blows to the east, V > 0 blows to the north;
+#         |                                     | calm = 0, variable wind (KRWR = 999) = NaN
+#  36.    | WIATR_ZMIENNY                       | Flag 0/1: variable wind direction (KRWR = 999)
+#  37–39. | WIATR_U_6H, WIATR_V_6H, FWR_6H      | Means of the last 6 hours: U, V and wind speed [m/s]
+#  40.    | NOG_6H                              | Mean cloud cover of the last 6 hours [oktas], NOG 9 counted as 8
+#  41–48. | POGB_ZAMGLENIE, POGB_PLYTKA_MGLA,   | Flags 0/1 from the POGB code: 10; 11–12;
 #         | POGB_MGLA_OST_1H, POGB_MGLA,        | 28; 40–49;
 #         | POGB_MGLA_RZEDNIE,                  | 42–43;
 #         | POGB_MGLA_GESTNIEJE,                | 46–47;
 #         | POGB_DYM, POGB_OPAD                 | 04–05; 50–99
-#  49.    | MGLA_TRWA_H                         | Ile godzin z rzędu trwa mgła (WID <= 3); 0 = teraz nie ma mgły
-#  50.    | OD_MGLY_H                           | Ile godzin minęło od ostatniej mgły; 0 = jest teraz, najwyżej 240
-#  51.    | MGLA_24H                            | Ile godzin z mgłą było w ostatnich 24 h (razem z obecną)
-#  52.    | OD_OPADU_H                          | Ile godzin minęło od ostatniego opadu (POGB 50–99); najwyżej 240
-#  53.    | EL_SLONCA                           | Wysokość Słońca nad horyzontem [°]; ujemna = noc
-#  54–55. | OD_ZACHODU_H, DO_WSCHODU_H          | Godziny od ostatniego zachodu i do najbliższego wschodu Słońca
-#  56.    | DT_OD_ZACHODU                       | Zmiana temperatury od zachodu Słońca [°C]; w dzień NaN
-#  57–61. | EL_SLONCA_H1 … EL_SLONCA_H5         | Wysokość Słońca w godzinie t+1 … t+5 [°]
-#  62–66. | DEFICYT_PROGN_H1 … DEFICYT_PROGN_H5 | Deficyt punktu rosy w godzinie t+1 … t+5 [°C], jeśli temperatura i punkt rosy będą się
-#         |                                     | zmieniać tak jak w ostatnich 3 h; <= 0 = powietrze powinno się nasycić
-#  67–71. | DT_WCZORAJ_H1 … DT_WCZORAJ_H5       | O ile temperatura zmieniła się WCZORAJ od tej samej godziny do godziny o 1 … 5 h
-#         |                                     | późniejszej [°C]
-#  72–73. | WIDO_ILORAZ_1H, WIDO_ILORAZ_3H      | Widzialność [m] teraz / widzialność 1 (3) h temu; < 1 = spada; od 2011 r.
-#  74.    | WIDO_MIN_6H                         | Najmniejsza widzialność z 6 ostatnich godzin (razem z obecną) [m]; od 2011 r.
-#  75.    | NASYCENIE_TRWA_H                    | Ile godzin z rzędu deficyt punktu rosy <= 1 °C; 0 = teraz jest większy
-#  76.    | CHLODZENIE_H                        | Ile godzin od zachodu Słońca było pogodnych (NOG <= 2) i ze słabym wiatrem
-#         |                                     | (FWR <= 2 m/s), czyli z silnym wychładzaniem; w dzień NaN
-#  77–81. | MGLA_WCZORAJ_H1 … MGLA_WCZORAJ_H5   | Flaga 0/1: czy WCZORAJ w godzinie docelowej (t+h−24) była mgła (WID <= 3)
-#  82–86. | DEFICYT_WCZORAJ_H1 …                | Deficyt punktu rosy WCZORAJ w godzinie docelowej (t+h−24) [°C]
+#  49.    | MGLA_TRWA_H                         | For how many hours in a row there has been fog (WID <= 3); 0 = no fog now
+#  50.    | OD_MGLY_H                           | Hours since the last fog; 0 = there is fog now, at most 240
+#  51.    | MGLA_24H                            | Number of foggy hours in the last 24 h (including the current one)
+#  52.    | OD_OPADU_H                          | Hours since the last precipitation (POGB 50–99); at most 240
+#  53.    | EL_SLONCA                           | Height of the Sun above the horizon [°]; negative = night
+#  54–55. | OD_ZACHODU_H, DO_WSCHODU_H          | Hours since the last sunset and until the next sunrise
+#  56.    | DT_OD_ZACHODU                       | Temperature change since sunset [°C]; NaN during the day
+#  57–61. | EL_SLONCA_H1 … EL_SLONCA_H5         | Height of the Sun at hour t+1 … t+5 [°]
+#  62–66. | DEFICYT_PROGN_H1 … DEFICYT_PROGN_H5 | Dew point deficit at hour t+1 … t+5 [°C], if the temperature and the dew point keep
+#         |                                     | changing as in the last 3 h; <= 0 = the air should become saturated
+#  67–71. | DT_WCZORAJ_H1 … DT_WCZORAJ_H5       | How much the temperature changed YESTERDAY from the same hour to the hour 1 … 5 h
+#         |                                     | later [°C]
+#  72–73. | WIDO_ILORAZ_1H, WIDO_ILORAZ_3H      | Visibility [m] now / visibility 1 (3) h ago; < 1 = falling; since 2011
+#  74.    | WIDO_MIN_6H                         | Lowest visibility of the last 6 hours (including the current one) [m]; since 2011
+#  75.    | NASYCENIE_TRWA_H                    | For how many hours in a row the dew point deficit has been <= 1 °C; 0 = it is larger now
+#  76.    | CHLODZENIE_H                        | How many hours since sunset had a clear sky (NOG <= 2) and weak wind
+#         |                                     | (FWR <= 2 m/s), i.e. strong cooling; NaN during the day
+#  77–81. | MGLA_WCZORAJ_H1 … MGLA_WCZORAJ_H5   | Flag 0/1: was there fog (WID <= 3) YESTERDAY at the target hour (t+h−24)
+#  82–86. | DEFICYT_WCZORAJ_H1 …                | Dew point deficit YESTERDAY at the target hour (t+h−24) [°C]
 #         | DEFICYT_WCZORAJ_H5                  |
 #
-#  Końcówka _H1 … _H5 = horyzont prognozy: model na +3 h dostaje tylko kolumny _H3 (wybiera je data_for_training.py).
-#  Każda cecha w wierszu godziny t używa tylko obserwacji z godziny t i wcześniejszych. Położenie Słońca
-#  w godzinie t+h wynika z astronomii, a nie z pomiaru, więc też nie zdradza modelowi przyszłości.
+#  The ending _H1 … _H5 = forecast horizon: the +3 h model gets only the _H3 columns (data_for_training.py selects them).
+#  Every feature in the row of hour t uses only observations from hour t and earlier. The position of the Sun
+#  at hour t+h comes from astronomy, not from a measurement, so it does not reveal the future to the model either.
 #
-#  Z pierwotnej listy usunięto TG05 (temperatura gruntu), USLN (usłonecznienie) i ROSW (rosa) –
-#  w latach 2001–2025 są prawie puste (TG05: tylko 2011–2015 i część 2025, USLN: prawie tylko 2025,
-#  ROSW: dopiero od kwietnia 2015 r.).
+#  TG05 (ground temperature), USLN (sunshine duration) and ROSW (dew) were removed from the original list –
+#  in 2001–2025 they are almost empty (TG05: only 2011–2015 and a part of 2025, USLN: almost only 2025,
+#  ROSW: only since April 2015).
 #
 #
 # -------------------------------------------------------------------------------------
-#  OPIS KAŻDEJ ZMIENNEJ: co to jest, w jakich jednostkach, jak czytać kody
-#  (zakresy wartości sprawdzone w danych 2001–2025)
+#  DESCRIPTION OF EACH VARIABLE: what it is, its units, how to read the codes
+#  (value ranges checked in the data from 2001–2025)
 # -------------------------------------------------------------------------------------
 #
-#  1–4. ROK, MC, DZ, GG – CZAS OBSERWACJI
-#       Rok, miesiąc (1–12), dzień miesiąca (1–31), godzina (0–23).
-#       Godzina jest w czasie UTC (standard depesz SYNOP), czyli bez czasu letniego.
-#       Czas polski = UTC + 1 h zimą, UTC + 2 h latem.
-#       Od 2001 r. obserwacje są co 1 h (24 wiersze na dobę).
+#  1–4. ROK, MC, DZ, GG – TIME OF THE OBSERVATION
+#       Year, month (1–12), day of the month (1–31), hour (0–23).
+#       The hour is in UTC (the standard of SYNOP reports), so there is no daylight saving time.
+#       Polish time = UTC + 1 h in winter, UTC + 2 h in summer.
+#       Since 2001 there is an observation every 1 h (24 rows per day).
 #
-#  5.   WID – WIDZIALNOŚĆ [kod 0–9]
-#       Największa odległość, z której obserwator widzi i rozpoznaje obiekt.
-#       Zapisana kodem, który oznacza PRZEDZIAŁ odległości:
-#           kod:  0      1        2        3         4        5        6         7          8          9
-#           od:   0 m    50 m     200 m    500 m     1 km     2 km     4 km      10 km      20 km      50 km
-#           do:   50 m   200 m    500 m    1000 m    2 km     4 km     10 km     20 km      50 km      i więcej
-#       (przedziały sprawdzone na WIDO w metrach z lat 2011–2025; kod 0 w danych nie występuje)
-#       MGŁA = WID <= 3, czyli widzialność < 1000 m – to jest ETYKIETA naszych modeli.
-#       Dlaczego kod, a nie metry: WIDA (automat, kolumna 19) i WIDO (obserwator, kolumna 17)
-#       są dopiero od 2011 r., a WIDA brakuje w 2024 r. i w części 2025 r. WID jest we wszystkich latach.
+#  5.   WID – VISIBILITY [code 0–9]
+#       The largest distance from which the observer can see and recognise an object.
+#       Recorded as a code which stands for a RANGE of distances:
+#           code: 0      1        2        3         4        5        6         7          8          9
+#           from: 0 m    50 m     200 m    500 m     1 km     2 km     4 km      10 km      20 km      50 km
+#           to:   50 m   200 m    500 m    1000 m    2 km     4 km     10 km     20 km      50 km      and more
+#       (ranges checked against WIDO in metres from 2011–2025; code 0 does not occur in the data)
+#       FOG = WID <= 3, i.e. visibility < 1000 m – this is the LABEL of our models.
+#       Why the code and not metres: WIDA (automatic, column 19) and WIDO (observer, column 17)
+#       exist only since 2011, and WIDA is missing in 2024 and in a part of 2025. WID is available in all years.
 #
-#  6.   POGB – POGODA BIEŻĄCA [kod 00–99, międzynarodowa tabela WMO "ww"]
-#       Opis tego, co obserwator widzi w chwili obserwacji. Najważniejsze grupy kodów:
-#           00–03  brak zjawisk (01 chmury zanikają, 02 bez zmian, 03 chmury narastają)
-#           04–05  dym, zmętnienie (smog, pył) – widzialność ograniczona przez suche cząstki
-#           10     zamglenie – widzialność >= 1 km, wilgotne powietrze (często "przedsionek" mgły)
-#           11–12  płytka mgła przy ziemi (płatami / ciągła)
-#           13, 17 błyskawice / burza bez opadu
-#           20–29  zjawisko w OSTATNIEJ godzinie, ale nie teraz (np. 28 = mgła w ostatniej godzinie)
-#           36     zamieć śnieżna niska
-#           40–49  MGŁA:
-#                  40 mgła w oddali (nie na stacji), 41 mgła płatami,
-#                  42/43 mgła rzednie, 44/45 bez zmian, 46/47 mgła powstała lub gęstnieje,
-#                  48/49 mgła osadzająca szadź;
-#                  kody parzyste = niebo widoczne, nieparzyste = niebo niewidoczne
-#           50–59  mżawka,  60–69 deszcz,  70–79 śnieg,  80–99 przelotne opady i burze
-#       To KOD, a nie liczba – "46" nie jest "większe" od "10". Dla modelu lepiej zamienić
-#       go na flagi grup (np. czy jest mgła 40–49, czy jest zamglenie 10).
+#  6.   POGB – PRESENT WEATHER [code 00–99, international WMO table "ww"]
+#       Describes what the observer sees at the time of the observation. The most important groups of codes:
+#           00–03  no phenomena (01 clouds dissolving, 02 no change, 03 clouds developing)
+#           04–05  smoke, haze (smog, dust) – visibility reduced by dry particles
+#           10     mist – visibility >= 1 km, humid air (often comes just before fog)
+#           11–12  shallow fog near the ground (patches / continuous)
+#           13, 17 lightning / thunderstorm without precipitation
+#           20–29  phenomenon in the LAST hour, but not now (e.g. 28 = fog in the last hour)
+#           36     low drifting snow
+#           40–49  FOG:
+#                  40 fog at a distance (not at the station), 41 fog in patches,
+#                  42/43 fog becoming thinner, 44/45 no change, 46/47 fog has formed or is becoming thicker,
+#                  48/49 fog depositing rime;
+#                  even codes = sky visible, odd codes = sky not visible
+#           50–59  drizzle,  60–69 rain,  70–79 snow,  80–99 showers and thunderstorms
+#       This is a CODE, not a number – "46" is not "larger" than "10". For the model it is better to turn it
+#       into group flags (e.g. is there fog 40–49, is there mist 10).
 #
-#  7.   TEMP – TEMPERATURA POWIETRZA [°C]
-#       Mierzona na wysokości 2 m nad gruntem, w klatce meteorologicznej. Zakres w danych: -26,5 … 37,2.
+#  7.   TEMP – AIR TEMPERATURE [°C]
+#       Measured 2 m above the ground, in a weather shelter. Range in the data: -26.5 … 37.2.
 #
-#  8.   TPTR – TEMPERATURA PUNKTU ROSY [°C]
-#       Temperatura, do której trzeba ochłodzić powietrze, żeby para wodna zaczęła się skraplać.
-#       Zawsze <= TEMP. Im mniejsza różnica TEMP − TPTR (kolumna DEFICYT), tym bliżej do
-#       nasycenia i do mgły. Zakres w danych: -29,1 … 23,4.
+#  8.   TPTR – DEW POINT TEMPERATURE [°C]
+#       The temperature to which the air has to cool down for water vapour to start condensing.
+#       Always <= TEMP. The smaller the difference TEMP − TPTR (column DEFICYT), the closer the air is to
+#       saturation and to fog. Range in the data: -29.1 … 23.4.
 #
-#  9.   WLGW – WILGOTNOŚĆ WZGLĘDNA [%]
-#       Ile pary wodnej jest w powietrzu w stosunku do maksimum możliwego w tej temperaturze.
-#       100% = nasycenie. Mgła pojawia się zwykle przy 95–100%. Zakres w danych: 9 … 100.
+#  9.   WLGW – RELATIVE HUMIDITY [%]
+#       How much water vapour there is in the air compared with the maximum possible at this temperature.
+#       100% = saturation. Fog usually appears at 95–100%. Range in the data: 9 … 100.
 #
-#  10.  FWR – PRĘDKOŚĆ WIATRU [m/s]
-#       Średnia prędkość wiatru (liczby całkowite). Zakres w danych: 0 … 22.
-#       0 = cisza. Słaby wiatr (ok. 0,5–3 m/s) sprzyja mgle radiacyjnej.
+#  10.  FWR – WIND SPEED [m/s]
+#       Mean wind speed (whole numbers). Range in the data: 0 … 22.
+#       0 = calm. Weak wind (about 0.5–3 m/s) favours radiation fog.
 #
-#  11.  KRWR – KIERUNEK WIATRU [stopnie, 0–360]
-#       Kierunek, Z KTÓREGO wieje wiatr, mierzony zgodnie z ruchem wskazówek zegara od północy:
-#           90 = wiatr ze wschodu, 180 = z południa, 270 = z zachodu, 360 = z północy.
-#       Wartości specjalne:
-#           0   = cisza (zawsze razem z FWR = 0) – kierunku nie ma, to NIE jest "północ",
-#           999 = wiatr zmienny (kierunek się zmienia, nie da się go określić).
-#       Dla modelu lepiej zamienić na składowe u, v (bo 359° i 1° to prawie ten sam kierunek).
+#  11.  KRWR – WIND DIRECTION [degrees, 0–360]
+#       The direction FROM WHICH the wind blows, measured clockwise from the north:
+#           90 = wind from the east, 180 = from the south, 270 = from the west, 360 = from the north.
+#       Special values:
+#           0   = calm (always together with FWR = 0) – there is no direction, this is NOT "north",
+#           999 = variable wind (the direction keeps changing and cannot be determined).
+#       For the model it is better to use the components u, v (because 359° and 1° are almost the same direction).
 #
-#  12.  NOG – ZACHMURZENIE OGÓLNE [oktanty, 0–8]
-#       Jaka część nieba jest zakryta chmurami, w ósmych częściach:
-#           0 = niebo bezchmurne, 4 = połowa nieba zakryta, 8 = całe niebo zakryte.
-#       Wartość specjalna: 9 = niebo niewidoczne (zwykle przez mgłę) – to NIE jest "9 oktantów".
-#       W df z data_import(): 9 jest zamienione na 8, a informację przechowuje kolumna NIEBO_NIEWIDOCZNE.
+#  12.  NOG – TOTAL CLOUD COVER [oktas, 0–8]
+#       What part of the sky is covered by clouds, in eighths:
+#           0 = clear sky, 4 = half of the sky covered, 8 = the whole sky covered.
+#       Special value: 9 = sky not visible (usually because of fog) – this is NOT "9 oktas".
+#       In df from data_import(): 9 is replaced with 8, and the information is kept in the column NIEBO_NIEWIDOCZNE.
 #
-#  13.  CLCM – ZACHMURZENIE NISKIE [oktanty, 0–8]
-#       Ilość chmur piętra niskiego (np. stratus, cumulus); gdy ich nie ma – chmur piętra średniego.
-#       Skala jak w NOG: 0 = brak, 8 = całe niebo. 9 = niebo niewidoczne.
+#  13.  CLCM – LOW CLOUD COVER [oktas, 0–8]
+#       Amount of low clouds (e.g. stratus, cumulus); if there are none – of medium clouds.
+#       The same scale as NOG: 0 = none, 8 = the whole sky. 9 = sky not visible.
 #
-#  14.  HPOD – WYSOKOŚĆ PODSTAWY CHMUR [kod 0–9]
-#       Wysokość nad gruntem, na której zaczyna się najniższa warstwa chmur. Kod oznacza przedział:
-#           kod:  0      1       2        3        4        5         6          7          8          9
-#           od:   0 m    50 m    100 m    200 m    300 m    600 m     1000 m     1500 m     2000 m     2500 m
-#           do:   50 m   100 m   200 m    300 m    600 m    1000 m    1500 m     2000 m     2500 m     i więcej / brak chmur
-#       Brak wartości ("/" w pliku, NULL w bazie) = niebo niewidoczne (NOG = 9), zwykle przez mgłę.
-#       W df z data_import(): brak jest zamieniony na 0 (chmura przy ziemi), a odróżnia go flaga NIEBO_NIEWIDOCZNE.
-#       Dlaczego kod, a nie metry: HPON (metry) jest dopiero od 2011 r., HPOD jest we wszystkich latach.
-#       Niska podstawa (kody 0–2) przy dużym zachmurzeniu to niski stratus, który może opaść i dać mgłę.
+#  14.  HPOD – CLOUD BASE HEIGHT [code 0–9]
+#       Height above the ground at which the lowest cloud layer begins. The code stands for a range:
+#           code: 0      1       2        3        4        5         6          7          8          9
+#           from: 0 m    50 m    100 m    200 m    300 m    600 m     1000 m     1500 m     2000 m     2500 m
+#           to:   50 m   100 m   200 m    300 m    600 m    1000 m    1500 m     2000 m     2500 m     and more / no clouds
+#       No value ("/" in the file, NULL in the database) = sky not visible (NOG = 9), usually because of fog.
+#       In df from data_import(): a missing value is replaced with 0 (cloud at the ground); the flag NIEBO_NIEWIDOCZNE tells them apart.
+#       Why the code and not metres: HPON (metres) exists only since 2011, HPOD is available in all years.
+#       A low base (codes 0–2) with a large cloud cover is low stratus, which can descend and turn into fog.
 #
-#  15.  PPPM – CIŚNIENIE NA POZIOMIE MORZA [hPa]
-#       Ciśnienie atmosferyczne przeliczone ("zredukowane") na poziom morza, żeby dało się je
-#       porównywać między stacjami na różnych wysokościach. Zakres w danych: 975,3 … 1051,4.
-#       Wysokie ciśnienie (wyż) = słaby wiatr, bezchmurne noce, inwersja – warunki sprzyjające mgle.
+#  15.  PPPM – SEA LEVEL PRESSURE [hPa]
+#       Atmospheric pressure converted ("reduced") to sea level, so that it can be
+#       compared between stations at different heights. Range in the data: 975.3 … 1051.4.
+#       High pressure = weak wind, clear nights, inversion – conditions that favour fog.
 #
-#  16.  WO6G – OPAD ZA 6 GODZIN [mm]
-#       Suma opadu (deszcz, śnieg przeliczony na wodę) z POPRZEDNICH 6 godzin. 1 mm = 1 litr na m².
-#       Podawana TYLKO o 00, 06, 12 i 18 UTC – w pozostałych godzinach jest pusta (NULL).
-#       Status "9" = nie padało -> 0 mm. Zakres w danych: 0 … 63,1.
-#       W df z data_import(): puste godziny są uzupełnione ostatnią znaną wartością (ffill),
-#       czyli w każdej godzinie jest "opad z ostatniego zakończonego 6-godzinnego okresu".
+#  16.  WO6G – PRECIPITATION IN 6 HOURS [mm]
+#       Total precipitation (rain, snow converted to water) of the PREVIOUS 6 hours. 1 mm = 1 litre per m².
+#       Given ONLY at 00, 06, 12 and 18 UTC – empty (NULL) at the other hours.
+#       Status "9" = no precipitation -> 0 mm. Range in the data: 0 … 63.1.
+#       In df from data_import(): empty hours are filled with the last known value (ffill),
+#       so every hour contains "the precipitation of the last completed 6-hour period".
 #
-#  17.  DEFICYT – DEFICYT PUNKTU ROSY [°C]
-#       Liczony w bazie (widok IMGW_cechy) jako TEMP − TPTR, zaokrąglony do 0,1 °C.
-#       Mówi, o ile stopni trzeba jeszcze ochłodzić powietrze, żeby osiągnęło nasycenie:
-#           0 = powietrze nasycone (mgła możliwa), 1–2 °C = blisko nasycenia, > 5 °C = powietrze suche.
-#       Zwykle najważniejsza pojedyncza cecha dla prognozy mgły.
+#  17.  DEFICYT – DEW POINT DEFICIT [°C]
+#       Calculated in the database (view IMGW_cechy) as TEMP − TPTR, rounded to 0.1 °C.
+#       Tells by how many degrees the air still has to cool down to reach saturation:
+#           0 = saturated air (fog is possible), 1–2 °C = close to saturation, > 5 °C = dry air.
+#       Usually the most important single feature for fog forecasting.
 #
-#  18.  DT_3H – ZMIANA TEMPERATURY ZA 3 GODZINY [°C]
-#       Liczona w bazie (widok IMGW_cechy) jako TEMP teraz − TEMP 3 godziny wcześniej.
-#           ujemna = powietrze się ochładza (np. wieczorem i w nocy – może zbliżać się do punktu rosy),
-#           dodatnia = powietrze się ogrzewa (np. po wschodzie Słońca – mgła zwykle się rozprasza).
-#       UWAGA: SQL cofa się o 3 WIERSZE, a nie o 3 godziny – to to samo tylko dlatego, że od 2001 r.
-#       nie brakuje żadnej godziny. Pierwsze 3 godziny 2001 r. mają brak (NaN), bo nie ma danych sprzed nich.
+#  18.  DT_3H – TEMPERATURE CHANGE IN 3 HOURS [°C]
+#       Calculated in the database (view IMGW_cechy) as TEMP now − TEMP 3 hours earlier.
+#           negative = the air is cooling down (e.g. in the evening and at night – it may approach the dew point),
+#           positive = the air is warming up (e.g. after sunrise – fog usually clears).
+#       NOTE: SQL goes back 3 ROWS, not 3 hours – it is the same only because since 2001
+#       no hour is missing. The first 3 hours of 2001 are empty (NaN), because there are no data before them.
 #
-#  ZMIANY W CZASIE (kolumny 19–22 i 24–25) – wspólne zasady
-#       Każda z nich = wartość TERAZ − wartość n godzin WCZEŚNIEJ (n jest w nazwie: _1H, _2H, _3H).
-#       Dają modelowi TENDENCJĘ: drzewo decyzyjne zadaje pytania o jedną cechę naraz, więc samo nie
-#       odejmie np. WID z t i z t−1 – gotowa różnica pozwala zapytać "czy widzialność spada?" jednym podziałem.
-#       Tak jak przy DT_3H: liczone o n WIERSZY wstecz (od 2001 r. = n godzin), pierwsze n godzin 2001 r. = NaN.
-#       W sezonie IX–III średnie zmiany są ~0, ale w godzinie tuż przed powstaniem mgły średnio:
-#       DT_1H ≈ −0,3 °C, DT_3H ≈ −1,1 °C, D_DEFICYT_2H ≈ −0,2 °C, DWID_1H ≈ −0,3, DWID_3H ≈ −0,6, D_HPOD_1H ≈ −0,4.
+#  CHANGES IN TIME (columns 19–22 and 24–25) – common rules
+#       Each of them = value NOW − value n hours EARLIER (n is in the name: _1H, _2H, _3H).
+#       They show the model the TENDENCY: a decision tree asks about one feature at a time, so it will not
+#       subtract e.g. WID at t and at t−1 by itself – a ready difference lets it ask "is visibility falling?" with one split.
+#       As with DT_3H: calculated n ROWS back (since 2001 = n hours), the first n hours of 2001 = NaN.
+#       In the season September–March the mean changes are ~0, but in the hour just before fog forms they are on average:
+#       DT_1H ≈ −0.3 °C, DT_3H ≈ −1.1 °C, D_DEFICYT_2H ≈ −0.2 °C, DWID_1H ≈ −0.3, DWID_3H ≈ −0.6, D_HPOD_1H ≈ −0.4.
 #
-#  19.  DT_1H – ZMIANA TEMPERATURY ZA 1 GODZINĘ [°C]
-#       Liczona w bazie (widok IMGW_cechy) jako TEMP teraz − TEMP godzinę wcześniej. Zakres: -11,9 … 9,0.
-#       Tempo wychładzania w ostatniej godzinie – uzupełnia DT_3H o szybsze zmiany.
+#  19.  DT_1H – TEMPERATURE CHANGE IN 1 HOUR [°C]
+#       Calculated in the database (view IMGW_cechy) as TEMP now − TEMP one hour earlier. Range: -11.9 … 9.0.
+#       Cooling rate in the last hour – adds faster changes to DT_3H.
 #
-#  20.  D_DEFICYT_2H – ZMIANA DEFICYTU PUNKTU ROSY ZA 2 GODZINY [°C]
-#       Liczona w bazie jako (TEMP − TPTR) teraz − (TEMP − TPTR) 2 godziny wcześniej. Zakres: -18,1 … 14,6.
-#           ujemna = powietrze ZBLIŻA SIĘ do nasycenia (np. wieczorne wychładzanie) – sygnał przed mgłą,
-#           dodatnia = powietrze się osusza (np. po wschodzie Słońca – mgła się rozprasza).
+#  20.  D_DEFICYT_2H – CHANGE OF THE DEW POINT DEFICIT IN 2 HOURS [°C]
+#       Calculated in the database as (TEMP − TPTR) now − (TEMP − TPTR) 2 hours earlier. Range: -18.1 … 14.6.
+#           negative = the air is GETTING CLOSER to saturation (e.g. evening cooling) – a signal before fog,
+#           positive = the air is drying (e.g. after sunrise – fog clears).
 #
-#  21.  DWID_1H – ZMIANA KODU WIDZIALNOŚCI ZA 1 GODZINĘ [różnica kodów]
-#  22.  DWID_3H – ZMIANA KODU WIDZIALNOŚCI ZA 3 GODZINY [różnica kodów]
-#       Liczone w bazie jako WID teraz − WID 1 (3) godziny wcześniej. Zakres: -6 … 6 (1 h), -7 … 7 (3 h).
-#           ujemna = widzialność spada (np. zamglenie gęstnieje – często zapowiedź mgły),
-#           dodatnia = widzialność rośnie (mgła się rozprasza).
-#       To różnica KODÓW, nie metrów: kody oznaczają przedziały o różnej szerokości (patrz kolumna 5),
-#       więc "−1" może znaczyć spadek o 500 m albo o 10 km. Do pokazania kierunku zmian to wystarcza.
+#  21.  DWID_1H – CHANGE OF THE VISIBILITY CODE IN 1 HOUR [difference of codes]
+#  22.  DWID_3H – CHANGE OF THE VISIBILITY CODE IN 3 HOURS [difference of codes]
+#       Calculated in the database as WID now − WID 1 (3) hours earlier. Range: -6 … 6 (1 h), -7 … 7 (3 h).
+#           negative = visibility is falling (e.g. mist is becoming thicker – often a sign of coming fog),
+#           positive = visibility is rising (fog clears).
+#       This is a difference of CODES, not metres: the codes stand for ranges of different widths (see column 5),
+#       so "−1" can mean a drop of 500 m or of 10 km. It is enough to show the direction of the change.
 #
-#  23.  NIEBO_NIEWIDOCZNE – FLAGA [0/1]
-#       Dodawana w funkcji data_import() (nie ma jej w bazie).
-#           1 = obserwator nie widzi nieba (w danych źródłowych NOG = 9 i brak HPOD), zwykle przez mgłę,
-#           0 = niebo widoczne.
-#       Przechowuje informację, która ginie po zamianie NOG 9 -> 8 i HPOD brak -> 0.
-#       To NIE jest etykieta mgły: obejmuje tylko ok. 28% godzin z mgłą (przy płytkiej mgle niebo często widać).
+#  23.  NIEBO_NIEWIDOCZNE – FLAG [0/1]
+#       Added in the function data_import() (it is not in the database).
+#           1 = the observer cannot see the sky (NOG = 9 and no HPOD in the source data), usually because of fog,
+#           0 = sky visible.
+#       Keeps the information that is lost after replacing NOG 9 -> 8 and missing HPOD -> 0.
+#       This is NOT the fog label: it covers only about 28% of foggy hours (in shallow fog the sky is often visible).
 #
-#  24.  D_NOG_1H – ZMIANA ZACHMURZENIA OGÓLNEGO ZA 1 GODZINĘ [oktanty]
-#       Liczona w data_import() jako NOG teraz − NOG godzinę wcześniej, PO zamianie NOG 9 -> 8. Zakres: -8 … 8.
-#           ujemna = przejaśnia się (np. wieczorem – start silnego wychładzania i mgły radiacyjnej),
-#           dodatnia = chmur przybywa (chmury hamują wychładzanie).
-#       Dlaczego nie w bazie: w surowych danych przejście 8 -> 9 (mgła zasłoniła niebo) dałoby +1 oktant.
+#  24.  D_NOG_1H – CHANGE OF THE TOTAL CLOUD COVER IN 1 HOUR [oktas]
+#       Calculated in data_import() as NOG now − NOG one hour earlier, AFTER replacing NOG 9 -> 8. Range: -8 … 8.
+#           negative = the sky is clearing (e.g. in the evening – the start of strong cooling and of radiation fog),
+#           positive = more clouds (clouds slow down the cooling).
+#       Why not in the database: in the raw data the change 8 -> 9 (fog covered the sky) would give +1 okta.
 #
-#  25.  D_HPOD_1H – ZMIANA KODU PODSTAWY CHMUR ZA 1 GODZINĘ [różnica kodów]
-#       Liczona w data_import() jako HPOD teraz − HPOD godzinę wcześniej, PO zamianie braku HPOD na 0.
-#       Zakres: -9 … 9. Ujemna = podstawa chmur się obniża (opadający stratus może dać mgłę).
-#       Dlaczego nie w bazie: w surowych danych HPOD jest pusty (NULL) właśnie przy mgle, więc różnica też
-#       byłaby pusta w najważniejszych godzinach. Jak w kolumnach 21–22: to różnica kodów, nie metrów.
+#  25.  D_HPOD_1H – CHANGE OF THE CLOUD BASE CODE IN 1 HOUR [difference of codes]
+#       Calculated in data_import() as HPOD now − HPOD one hour earlier, AFTER replacing missing HPOD with 0.
+#       Range: -9 … 9. Negative = the cloud base is going down (descending stratus can turn into fog).
+#       Why not in the database: in the raw data HPOD is empty (NULL) exactly during fog, so the difference would also
+#       be empty in the most important hours. As in columns 21–22: this is a difference of codes, not metres.
 #
-#  26.  PM10 – STĘŻENIE PYŁU ZAWIESZONEGO PM10 [µg/m³]
-#       Masa cząstek o średnicy do 10 µm w 1 m³ powietrza. Źródło: GIOŚ, nie IMGW.
-#       Wartość = średnia z dwóch krakowskich stacji: Al. Krasińskiego (centrum, przy ruchliwej ulicy)
-#       i ul. Bulwarowej (Nowa Huta) – z tych, które w danej godzinie mają pomiar.
-#       Tylko te dwie stacje mierzą co godzinę przez cały okres 2003–2025 (Krasińskiego nie ma w 2022 r.,
-#       wtedy PM10 = sama Bulwarowa). W bazie, w tabeli GIOS_PM10, są też obie stacje osobno
-#       (PM10_KRAS, PM10_BULW) – do df trafia tylko średnia.
-#       Czas: GIOŚ podaje czas CET (UTC+1) i godzinę KOŃCA uśredniania; w bazie jest to przeliczone na UTC,
-#       więc PM10 w wierszu o godzinie GG = średnia z godziny GG−1 … GG UTC (tuż przed obserwacją IMGW).
-#       Braki (NaN): cały 2001 i 2002 r. (GIOŚ ma wtedy tylko średnie dobowe) oraz ok. 1,5% godzin
-#       2003–2025 (awarie obu stacji naraz). Nie uzupełniamy ich – drzewa (boosting) radzą sobie z NaN.
-#       Zakres w danych: 1 … 847,5. Norma dobowa: 50 µg/m³.
-#       Dlaczego ważne dla mgły: cząstki pyłu są jądrami kondensacji, na których skrapla się para wodna,
-#       a wysokie PM10 zimą oznacza słaby wiatr i inwersję – te same warunki sprzyjają mgle.
-#       W sezonie IX–III średnie PM10 przy mgle to ok. 111 µg/m³, bez mgły ok. 64 µg/m³.
+#  26.  PM10 – PM10 CONCENTRATION [µg/m³]
+#       Mass of particles with a diameter of up to 10 µm in 1 m³ of air. Source: GIOŚ, not IMGW.
+#       Value = mean of two stations in Kraków: Al. Krasińskiego (city centre, next to a busy street)
+#       and ul. Bulwarowa (Nowa Huta) – of those that have a measurement at the given hour.
+#       Only these two stations measure every hour in the whole period 2003–2025 (Krasińskiego has no data in 2022,
+#       so then PM10 = Bulwarowa alone). In the database, the table GIOS_PM10 also contains both stations separately
+#       (PM10_KRAS, PM10_BULW) – only the mean goes to df.
+#       Time: GIOŚ gives the time in CET (UTC+1) and the hour of the END of averaging; in the database it is converted to UTC,
+#       so PM10 in the row of hour GG = mean of the hour GG−1 … GG UTC (just before the IMGW observation).
+#       Missing values (NaN): all of 2001 and 2002 (GIOŚ has only daily means then) and about 1.5% of hours
+#       in 2003–2025 (failures of both stations at once). We do not fill them – trees (boosting) can handle NaN.
+#       Range in the data: 1 … 847.5. Daily limit: 50 µg/m³.
+#       Why it matters for fog: dust particles are condensation nuclei on which water vapour condenses,
+#       and high PM10 in winter means weak wind and an inversion – the same conditions favour fog.
+#       In the season September–March the mean PM10 is about 111 µg/m³ with fog and about 64 µg/m³ without fog.
 
 
 
 # =====================================================================================
-#  PRZYGOTOWANIE DANYCH DO TRENINGU
-#  Wczytuje widok IMGW_cechy z bazy, uzupełnia braki i poprawia wartości specjalne IMGW.
-#  Uruchamianie (z dowolnego folderu):  python data_scripts/data_import_from_sql.py
+#  PREPARING THE DATA FOR TRAINING
+#  Reads the view IMGW_cechy from the database, fills missing values and corrects the special IMGW values.
+#  How to run (from any folder):  python data_scripts/data_import_from_sql.py
 # =====================================================================================
 
 
@@ -291,80 +291,80 @@ from pathlib import Path
 
 def data_import():
     # =====================================================================================
-    #  1. WCZYTANIE DANYCH Z BAZY
+    #  1. READING THE DATA FROM THE DATABASE
     # =====================================================================================
-    # Otwieramy bazę baza.db tylko do odczytu (mode=ro), żeby przypadkiem niczego w niej nie zmienić,
-    # i wczytujemy widok IMGW_cechy do tabeli pandas (DataFrame).
+    # We open the database baza.db read-only (mode=ro), so that nothing in it can be changed by accident,
+    # and read the view IMGW_cechy into a pandas table (DataFrame).
     #
-    # SELECT * FROM IMGW_cechy zwraca:
-    # - kolumny z tabeli IMGW,
-    # - sześć wyliczonych kolumn: DEFICYT (T − Td), DT_3H i DT_1H (zmiana temperatury za 3 h i 1 h),
-    #   D_DEFICYT_2H (zmiana deficytu za 2 h), DWID_1H i DWID_3H (zmiana kodu widzialności za 1 h i 3 h),
-    # - kolumnę PM10 z tabeli GIOS_PM10 (dane GIOŚ, dołączone po dacie i godzinie),
-    # - 60 kolumn dodanych później (WIDO i cechy 28–86 z opisu na górze pliku),
-    # - tylko wiersze z lat 2001 i późniejszych.
-    # ORDER BY gwarantuje kolejność wierszy według czasu – na niej opierają się diff() w kroku 3d
-    # i okna 48 h w data_for_training.py (SQL bez ORDER BY nie obiecuje żadnej kolejności).
-    # Trwa to ok. 11 s, bo baza liczy wszystkie cechy od nowa przy każdym odczycie.
-    path = Path(__file__).resolve().parent / "baza.db"     # baza.db leży obok tego pliku, w data_scripts/
+    # SELECT * FROM IMGW_cechy returns:
+    # - the columns of the table IMGW,
+    # - six calculated columns: DEFICYT (T − Td), DT_3H and DT_1H (temperature change in 3 h and 1 h),
+    #   D_DEFICYT_2H (change of the deficit in 2 h), DWID_1H and DWID_3H (change of the visibility code in 1 h and 3 h),
+    # - the column PM10 from the table GIOS_PM10 (GIOŚ data, joined by date and hour),
+    # - 60 columns added later (WIDO and features 28–86 from the description at the top of the file),
+    # - only rows from 2001 and later.
+    # ORDER BY guarantees that the rows are sorted by time – diff() in step 3d
+    # and the 48 h windows in data_for_training.py rely on it (SQL without ORDER BY does not promise any order).
+    # It takes about 11 s, because the database calculates all features again at every read.
+    path = Path(__file__).resolve().parent / "baza.db"     # baza.db is next to this file, in data_scripts/
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     df = pd.read_sql_query("SELECT * FROM IMGW_cechy ORDER BY ROK, MC, DZ, GG", connection)
     connection.close()
 
 
     # =====================================================================================
-    #  2. OPAD ZA 6 GODZIN (WO6G) – UZUPEŁNIENIE GODZIN BEZ POMIARU
+    #  2. PRECIPITATION IN 6 HOURS (WO6G) – FILLING THE HOURS WITHOUT A MEASUREMENT
     # =====================================================================================
-    # WO6G to ZMIERZONA suma opadu z POPRZEDNICH 6 h, podawana tylko o 00, 06, 12 i 18 UTC.
-    # ffill przepisuje ostatnią znaną wartość W DÓŁ, na kolejne 5 godzin (np. wartość z 06 trafia na 07–11).
-    # Nie interpolujemy: wartość z 12 UTC znamy dopiero o 12:00, więc interpolacja zaglądałaby w przyszłość.
+    # WO6G is the MEASURED precipitation of the PREVIOUS 6 h, given only at 00, 06, 12 and 18 UTC.
+    # ffill copies the last known value DOWN to the next 5 hours (e.g. the value from 06 goes to 07–11).
+    # We do not interpolate: the value from 12 UTC is known only at 12:00, so interpolation would look into the future.
     df["WO6G"] = df["WO6G"].ffill()
 
 
     # =====================================================================================
-    #  3. NIEBO NIEWIDOCZNE (NOG = 9) – FLAGA, PODSTAWA CHMUR (HPOD), ZACHMURZENIE (NOG) I ICH ZMIANY
+    #  3. SKY NOT VISIBLE (NOG = 9) – FLAG, CLOUD BASE (HPOD), CLOUD COVER (NOG) AND THEIR CHANGES
     # =====================================================================================
-    # Gdy obserwator nie widzi nieba (najczęściej przez mgłę), IMGW zapisuje:
-    #   - NOG  = 9    (to NIE jest "9 oktantów" – skala zachmurzenia ma tylko 0–8),
-    #   - HPOD = brak (NaN) – podstawy chmur nie da się wtedy zmierzyć.
-    # W danych 2001–2025 to 1796 godzin; w 1761 z nich obserwator notuje mgłę (POGB 40–49).
-    # To NIE są zgubione pomiary, tylko opis stanu w chwili t, więc tych wierszy nie usuwamy
-    # i nie przepisujemy wartości z sąsiednich godzin (ffill/interpolacja byłyby fizycznie błędne).
+    # When the observer cannot see the sky (most often because of fog), IMGW records:
+    #   - NOG  = 9    (this is NOT "9 oktas" – the cloud cover scale is only 0–8),
+    #   - HPOD = missing (NaN) – the cloud base cannot be measured then.
+    # In the data from 2001–2025 there are 1796 such hours; in 1761 of them the observer records fog (POGB 40–49).
+    # These are NOT lost measurements but a description of the state at time t, so we do not remove these rows
+    # and do not copy values from neighbouring hours (ffill/interpolation would be physically wrong).
     #
-    # KOLEJNOŚĆ MA ZNACZENIE: flagę trzeba utworzyć PRZED zamianą NOG 9 -> 8,
-    # bo potem nie byłoby już po czym rozpoznać tych godzin.
+    # THE ORDER MATTERS: the flag has to be created BEFORE replacing NOG 9 -> 8,
+    # because later there would be no way to recognise these hours.
 
-    # 3a. Flaga: nowa kolumna 0/1 – 1 = niebo niewidoczne (NOG = 9), 0 = niebo widoczne.
-    #     Przechowuje informację, którą tracimy w krokach 3b i 3c.
-    #     UWAGA: to NIE jest etykieta mgły – obejmuje tylko ok. 28% godzin z mgłą
-    #     (1761 z 6263 godzin z POGB 40–49); przy płytkiej mgle niebo często widać.
+    # 3a. Flag: a new column 0/1 – 1 = sky not visible (NOG = 9), 0 = sky visible.
+    #     Keeps the information that we lose in steps 3b and 3c.
+    #     NOTE: this is NOT the fog label – it covers only about 28% of foggy hours
+    #     (1761 of 6263 hours with POGB 40–49); in shallow fog the sky is often visible.
     df["NIEBO_NIEWIDOCZNE"] = (df["NOG"] == 9).astype(int)
 
-    # 3b. HPOD: brak -> 0. Kod 0 = podstawa chmur poniżej 50 m, czyli "chmura leży przy ziemi",
-    #     co fizycznie najlepiej opisuje niebo zasłonięte mgłą.
-    #     (HPOD to wysokość PODSTAWY CHMUR, nie widzialność – widzialność jest w kolumnie WID.)
-    #     Kod 0 występuje też naturalnie (bardzo niska chmura) – odróżnia je flaga z kroku 3a.
+    # 3b. HPOD: missing -> 0. Code 0 = cloud base below 50 m, i.e. "the cloud lies at the ground",
+    #     which is physically the best description of a sky hidden by fog.
+    #     (HPOD is the height of the CLOUD BASE, not visibility – visibility is in the column WID.)
+    #     Code 0 also occurs naturally (very low cloud) – the flag from step 3a tells them apart.
     df["HPOD"] = df["HPOD"].fillna(0)
 
-    # 3c. NOG: 9 -> 8. Niebo zasłonięte traktujemy jak całkowite zachmurzenie (8 oktantów),
-    #     żeby model nie widział "9" jako "więcej chmur niż pełne zachmurzenie".
+    # 3c. NOG: 9 -> 8. We treat a hidden sky as full cloud cover (8 oktas),
+    #     so that the model does not see "9" as "more clouds than full cloud cover".
     df.loc[df["NOG"] == 9, "NOG"] = 8
 
-    # 3d. Zmiany NOG i HPOD w ciągu 1 h (wartość teraz − wartość godzinę wcześniej).
-    #     Liczymy je TUTAJ, a nie w bazie, bo muszą powstać PO krokach 3b i 3c: na surowych danych
-    #     przejście 8 -> 9 ("niebo zakryła mgła") dałoby +1 oktant, a brak HPOD dałby NaN dokładnie
-    #     w godzinach z mgłą. diff(1) odejmuje poprzedni WIERSZ – to poprzednia godzina, bo wiersze są
-    #     posortowane po czasie (ORDER BY w kroku 1), a od 2001 r. nie brakuje żadnej godziny.
-    df["D_NOG_1H"] = df["NOG"].diff(1)      # ujemna = przejaśnia się, dodatnia = chmur przybywa
-    df["D_HPOD_1H"] = df["HPOD"].diff(1)    # ujemna = podstawa chmur się obniża (np. opadający stratus)
+    # 3d. Changes of NOG and HPOD in 1 h (value now − value one hour earlier).
+    #     We calculate them HERE and not in the database, because it has to be done AFTER steps 3b and 3c: in the raw data
+    #     the change 8 -> 9 ("fog covered the sky") would give +1 okta, and missing HPOD would give NaN exactly
+    #     in foggy hours. diff(1) subtracts the previous ROW – this is the previous hour, because the rows are
+    #     sorted by time (ORDER BY in step 1), and since 2001 no hour is missing.
+    df["D_NOG_1H"] = df["NOG"].diff(1)      # negative = the sky is clearing, positive = more clouds
+    df["D_HPOD_1H"] = df["HPOD"].diff(1)    # negative = the cloud base is going down (e.g. descending stratus)
 
 
     # =====================================================================================
-    #  4. KOLEJNOŚĆ KOLUMN
+    #  4. ORDER OF COLUMNS
     # =====================================================================================
-    # Kolumny 1–26 zostają na starych miejscach (NIEBO_NIEWIDOCZNE, D_NOG_1H, D_HPOD_1H, potem PM10),
-    # a kolumny dodane później idą za nimi. W widoku stoją one po PM10.
-    # Braków (NaN) w PM10 i WIDO celowo NIE uzupełniamy – patrz opisy na górze pliku.
+    # Columns 1–26 stay in their old places (NIEBO_NIEWIDOCZNE, D_NOG_1H, D_HPOD_1H, then PM10),
+    # and the columns added later follow them. In the view they are placed after PM10.
+    # We deliberately do NOT fill the missing values (NaN) in PM10 and WIDO – see the descriptions at the top of the file.
     policzone_tutaj = ["NIEBO_NIEWIDOCZNE", "D_NOG_1H", "D_HPOD_1H"]
     z_widoku = [kolumna for kolumna in df.columns if kolumna not in policzone_tutaj]
     nr_pm10 = z_widoku.index("PM10")
@@ -376,13 +376,13 @@ def data_import():
 
 
 if __name__ == "__main__":
-    df = data_import()          # wywołujemy funkcję i zapisujemy zwróconą tabelę
+    df = data_import()          # we call the function and save the returned table
 
     # =====================================================================================
-    #  5. KONTROLA – ROZMIAR TABELI I BRAKI DANYCH
+    #  5. CHECK – TABLE SIZE AND MISSING DATA
     # =====================================================================================
-    print(df.shape)             # rozmiar tabeli: (liczba wierszy, liczba kolumn)
-    print(df.isna().sum())      # liczba braków (NaN) w każdej kolumnie
+    print(df.shape)             # table size: (number of rows, number of columns)
+    print(df.isna().sum())      # number of missing values (NaN) in each column
 
     print(df.iloc[7640,:])
 

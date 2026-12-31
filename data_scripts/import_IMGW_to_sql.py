@@ -1,54 +1,54 @@
-# Import danych terminowych SYNOP IMGW (Kraków-Balice) do bazy SQLite.
-# Struktura tabel jest w schema.sql – ten skrypt tylko go uruchamia i wkłada dane.
-# Uruchamianie (z dowolnego folderu, np. z głównego folderu projektu):  python data_scripts/import_IMGW_to_sql.py
+# Import of the IMGW SYNOP observations (Kraków-Balice) into the SQLite database.
+# The structure of the tables is in schema.sql – this script only runs it and inserts the data.
+# How to run (from any folder, e.g. from the main project folder):  python data_scripts/import_IMGW_to_sql.py
 
 import csv
 import sqlite3
 from pathlib import Path
 
-# Ścieżki liczymy od położenia TEGO pliku, a nie od folderu, z którego uruchamiamy skrypt.
-# Dzięki temu skrypt działa z dowolnego folderu i zawsze trafia do właściwej bazy.
+# Paths are relative to the location of THIS file, not to the folder from which we run the script.
+# Thanks to that the script works from any folder and always finds the right database.
 FOLDER = Path(__file__).resolve().parent                            # = data_scripts/
-DANE = FOLDER.parent / "raw_data" / "IMGW_PIB_dane_terminowe_SYNOP"     # = <projekt>/raw_data/...
+DANE = FOLDER.parent / "raw_data" / "IMGW_PIB_dane_terminowe_SYNOP"     # = <project>/raw_data/...
 SCHEMA = FOLDER / "schema.sql"                                      # = data_scripts/schema.sql
 BAZA = FOLDER / "baza.db"                                           # = data_scripts/baza.db
 
-# 1. Nazwy 107 kolumn CSV z s_t_format.txt (pliki CSV nie mają nagłówka)
-KOLUMNY = []        # lista na nazwy kolumn, w tej samej kolejności co w plikach CSV
+# 1. Names of the 107 CSV columns from s_t_format.txt (the CSV files have no header)
+KOLUMNY = []        # list for the column names, in the same order as in the CSV files
 with open(DANE / "s_t_format.txt", encoding="cp1250") as f:
     for linia in f:
-        if linia.strip():                       # pomijamy puste linie
-            KOLUMNY.append(linia.split()[0])    # pierwsze słowo linii = skrót kolumny
-            if KOLUMNY[-1] == "WCIPR":          # ostatnia kolumna, dalej są już tylko opisy
+        if linia.strip():                       # skip empty lines
+            KOLUMNY.append(linia.split()[0])    # first word of the line = short name of the column
+            if KOLUMNY[-1] == "WCIPR":          # last column, after it there are only descriptions
                 break
 assert len(KOLUMNY) == 107
 
-# 2. Otwieramy bazę (jeśli nie istnieje, SQLite ją utworzy)
+# 2. We open the database (if it does not exist, SQLite creates it)
 con = sqlite3.connect(BAZA)
 
-# 3. Usuwamy starą tabelę IMGW i tworzymy ją od nowa według schema.sql.
-#    Samo CREATE TABLE IF NOT EXISTS nie zmienia istniejącej tabeli, więc bez DROP
-#    zmiany kolumn w schema.sql (np. HPON -> HPOD) nie trafiłyby do bazy.
-#    Tabela IMGW i tak jest w całości wczytywana od nowa z plików CSV, więc nic nie tracimy.
-#    Inne tabele (gdyby się pojawiły) zostają nietknięte.
+# 3. We delete the old table IMGW and create it again according to schema.sql.
+#    CREATE TABLE IF NOT EXISTS alone does not change an existing table, so without DROP
+#    changes of columns in schema.sql (e.g. HPON -> HPOD) would not reach the database.
+#    The table IMGW is read again in full from the CSV files anyway, so we lose nothing.
+#    Other tables (if there are any) stay untouched.
 con.execute("DROP TABLE IF EXISTS IMGW")
 with open(SCHEMA, encoding="utf-8") as f:
     con.executescript(f.read())
 
-# 4. Pytamy bazę, jakie kolumny ma tabela IMGW -> ['ROK', 'MC', 'DZ', 'GG', 'WID', ...]
+# 4. We ask the database which columns the table IMGW has -> ['ROK', 'MC', 'DZ', 'GG', 'WID', ...]
 POLA = [kol[1] for kol in con.execute("PRAGMA table_info(IMGW)")]
 
 
 def liczba(tekst):
     try:
         return float(tekst)
-    except ValueError:      # "" albo tekst, np. "/"
+    except ValueError:      # "" or text, e.g. "/"
         return None
 
 
 sql = f"INSERT INTO IMGW ({', '.join(POLA)}) VALUES ({', '.join('?' * len(POLA))})"
 
-# 5. Wczytujemy po kolei wszystkie pliki
+# 5. We read all files one by one
 for plik in sorted(DANE.glob("s_t_566_*.csv")):
     wiersze = []
     with open(plik, encoding="cp1250", newline="") as f:
@@ -57,11 +57,11 @@ for plik in sorted(DANE.glob("s_t_566_*.csv")):
             wartosci = []
             for p in POLA:
                 v = liczba(w[p])
-                status = w.get("W" + p, "").strip()     # np. WTEMP; nie każde pole ma status
+                status = w.get("W" + p, "").strip()     # e.g. WTEMP; not every field has a status
                 if status == "8":
-                    v = None        # brak pomiaru
+                    v = None        # no measurement
                 elif status == "9":
-                    v = 0.0         # brak zjawiska
+                    v = 0.0         # no phenomenon
                 wartosci.append(v)
             wiersze.append(wartosci)
     con.executemany(sql, wiersze)

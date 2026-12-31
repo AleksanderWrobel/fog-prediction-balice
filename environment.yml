@@ -1,25 +1,27 @@
-# Środowisko conda dla projektu "Prognozowanie mgły – Kraków-Balice".
+# Conda environment for the project "Fog forecasting – Kraków-Balice".
 #
-# Utworzenie środowiska (jednorazowo, z głównego folderu projektu):
+# Create the environment (once, from the main project folder):
 #     conda env create -f environment.yml
-# Włączenie środowiska (za każdym razem przed pracą):
+# Activate the environment (every time before work):
 #     conda activate mgla-balice
-# Aktualizacja po zmianie tego pliku:
+# Update after changing this file:
 #     conda env update -f environment.yml --prune
 #
-# Wersje sprawdzone w projekcie: Python 3.12, pandas 3.1, numpy 2.5, matplotlib 3.11, openpyxl 3.1.
-# sqlite3 i pathlib są wbudowane w Pythona – nie trzeba ich instalować.
+# Versions tested in the project: Python 3.12, pandas 3.1, numpy 2.5, matplotlib 3.11, openpyxl 3.1,
+# lightgbm 4.7, xgboost 3.4, scikit-learn 1.9, scipy 1.18.
+# sqlite3 and pathlib are built into Python – there is no need to install them.
 
 name: mgla-balice
 channels:
   - conda-forge
 dependencies:
   - python=3.12
-  - pandas>=3.0      # tabele z danymi (DataFrame, loc, iloc, read_sql_query)
-  - numpy>=2.0       # obliczenia na liczbach (np.mean itd.)
-  - matplotlib>=3.9  # wykresy
-  - openpyxl>=3.1    # czytanie plików Excel (.xlsx) z GIOŚ – potrzebne tylko w import_GIOS_to_sql.py
-  - lightgbm>=4.5
-  - xgboost>=2.0
-  - scikit-learn>=1.5
-  - ipykernel        # uruchamianie notatników Jupyter (.ipynb) w VS Code
+  - pandas>=3.0      # data tables (DataFrame, loc, iloc, read_sql_query)
+  - numpy>=2.0       # numerical calculations (np.mean etc.)
+  - matplotlib>=3.9  # plots
+  - openpyxl>=3.1    # reading Excel files (.xlsx) from GIOŚ – needed only in import_GIOS_to_sql.py
+  - lightgbm>=4.7    # models 1–5; the arguments eval_X and eval_y in fit() exist only since version 4.7
+  - xgboost>=3.4     # model 6 (multi_output_tree); version tested in the project
+  - scikit-learn>=1.5  # logistic regression, Brier score
+  - scipy>=1.11      # statistical tests in data_analysis
+  - ipykernel        # running Jupyter notebooks (.ipynb) in VS Code
