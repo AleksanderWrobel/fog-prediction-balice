@@ -25,7 +25,7 @@ The more often the forecast is wrong, the more passengers, airlines and the airp
 - **One joint XGBoost model works about as well as five separate LightGBM models.** The differences (−0.2% to +3.1%) are not statistically significant for any hour.
 - **New fog is still hard to predict.** The models forecast well that existing fog will last, but they warn about fewer than a third of the cases in which new fog forms.
 
-![Brier score of all models for 1 to 5 hours ahead](images/brier_score.png)
+![Brier score of all models for 1 to 5 hours ahead](data_analysis/images/brier_score.png)
 
 | Brier score (lower = better) | +1 h | +2 h | +3 h | +4 h | +5 h |
 |---|---|---|---|---|---|
@@ -44,7 +44,7 @@ The scores come from two seasons (2023/24 and 2024/25) that were not used for tr
 
 Fog means visibility below 1000 m. It is most frequent from October to December, at night and in the early morning, so the models are built for the season September–March.
 
-![Share of hours with fog for each month and hour](images/fog_frequency.png)
+![Share of hours with fog for each month and hour](data_analysis/images/fog_frequency.png)
 
 ## Method
 
