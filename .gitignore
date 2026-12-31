@@ -24,3 +24,7 @@ __pycache__/
 # Lokalne ustawienia edytora i narzędzi
 .vscode/
 .claude/
+
+# Prezentacje i raporty – trzymane poza repozytorium
+prezentacje_na_zajęcia/
+raport/
