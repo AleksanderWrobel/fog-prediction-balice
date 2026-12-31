@@ -77,6 +77,13 @@ Then open the notebooks and choose the environment `mgla-balice`. The results ar
 
 The column names are in Polish. They are explained in English at the top of [`data_import_from_sql.py`](data_scripts/data_import_from_sql.py).
 
+## Author
+
+Aleksander Wróbel, Technical Physics student at AGH University of Krakow
+[LinkedIn](https://www.linkedin.com/in/aleksander-wr%C3%B3bel-a72b49352/) · [awrobel@student.agh.edu.pl](mailto:awrobel@student.agh.edu.pl)
+
+I used Claude as an assistant for code comments, translation and documentation. The research question, method and analysis are my own.
+
 ## License and data sources
 
 The code is available under the [MIT License](LICENSE). The license does **not** cover the weather and air quality data, see [DATA_LICENSE.md](DATA_LICENSE.md).
