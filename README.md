@@ -80,7 +80,7 @@ The column names are in Polish. They are explained in English at the top of [`da
 ## Author
 
 Aleksander Wróbel, Technical Physics student at AGH University of Krakow
-[LinkedIn](https://www.linkedin.com/in/aleksander-wr%C3%B3bel-a72b49352/) · [awrobel@student.agh.edu.pl](mailto:awrobel@student.agh.edu.pl)
+[LinkedIn](https://www.linkedin.com/in/aleksander-wrobel-agh/) · [awrobel@student.agh.edu.pl](mailto:awrobel@student.agh.edu.pl)
 
 I used Claude as an assistant for code comments, translation and documentation. The research question, method and analysis are my own.
 
